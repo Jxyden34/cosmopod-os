@@ -80,7 +80,7 @@ def check_build_supply_chain() -> None:
         "jsonschema": "4.25.1",
         "jsonschema-specifications": "2025.9.1",
         "kas": "5.4",
-        "pyyaml": "6.0.3",
+        "pyyaml": "6.0.4",
         "referencing": "0.36.2",
         "rpds-py": "0.27.1",
         "smmap": "5.0.3",
@@ -113,8 +113,8 @@ def check_build_supply_chain() -> None:
         if "--hash=sha256:" not in continuation:
             fail(f"kas native dependency lacks a hash: {name}")
     hashes = re.findall(r"--hash=sha256:([0-9a-f]{64})(?:\s|$)", lock)
-    if len(hashes) != 22 or len(set(hashes)) != 22:
-        fail("kas native dependency lock must contain 22 unique SHA-256 hashes")
+    if len(hashes) != 91 or len(set(hashes)) != 91:
+        fail("kas native dependency lock must contain 91 unique SHA-256 hashes")
     if "f63a964068c1db73075faf10185b0ab5386d6876e8ff5f28560354075e8890f1" not in hashes:
         fail("official kas 5.4 wheel hash is missing")
 
