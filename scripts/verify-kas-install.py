@@ -17,7 +17,7 @@ EXPECTED = {
     "jsonschema": "4.25.1",
     "jsonschema-specifications": "2025.9.1",
     "kas": "5.4",
-    "pyyaml": "6.0.3",
+    "pyyaml": "6.0.4",
     "referencing": "0.36.2",
     "rpds-py": "0.27.1",
     "smmap": "5.0.3",
