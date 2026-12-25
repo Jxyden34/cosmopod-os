@@ -32,6 +32,10 @@ def check_pins() -> None:
     openssh = (openssh_dir / "openssh_10.6p2.bb").read_text(encoding="utf-8")
     if 'SRC_URI[sha256sum] = "9ae44872090cf2f06b3cf9ff147e7f16f309671340763ed2f99248398ae29d5b"' not in openssh:
         fail("OpenSSH 10.6p2 source checksum must remain pinned")
+    openssl = (ROOT / "meta-cosmopod/recipes-connectivity/openssl/openssl_3.5.9.bbappend").read_text(encoding="utf-8")
+    if ('PV = "3.5.10"' not in openssl or
+            'SRC_URI[sha256sum] = "809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03"' not in openssl):
+        fail("OpenSSL 3.5.10 version and source checksum must remain pinned")
     zlib = (ROOT / "meta-cosmopod/recipes-core/zlib/zlib_1.4.bb").read_text(encoding="utf-8")
     if 'SRC_URI[sha256sum] = "02dd159783677a749c04adbdd02b55b8a2bcc7e054f51b76b549199a916ad584"' not in zlib:
         fail("zlib 1.4 source checksum must remain pinned")
@@ -284,9 +288,9 @@ def check_vm_image_scoping() -> None:
         ROOT / "meta-cosmopod/recipes-kernel/linux/linux-raspberrypi_6.18.bbappend"
     ).read_text(encoding="utf-8")
     for kernel_update in (
-        'SRCREV_machine = "f034bf71490283b8542b6e90146f3889af9051c8"',
+        'SRCREV_machine = "ba32401d1a428be5a16e4900d03ec8334f8e5a42"',
         'SRCREV_meta = "5978c5f530b91cfb62213506ee6f157897432ba3"',
-        'LINUX_VERSION = "6.18.64"',
+        'LINUX_VERSION = "6.18.70"',
         'require recipes-kernel/linux/cve-exclusion.inc',
     ):
         if kernel_update not in pi_kernel_security:
