@@ -186,6 +186,12 @@ Build wrapper clears KAS/BitBake target, task, machine, distro, path, and
 parallelism environment overrides before invoking KAS; recorded configuration
 therefore cannot be silently replaced by inherited shell state.
 
+Pi validation extracts slot A from the exported factory image, checks that
+slot B has the same capacity, and compares the update filesystem byte for
+byte with slot A. It checks the embedded trust key, watchdog policy, and
+commit health script against the checkout. These checks do not boot a Pi
+or prove that a physical watchdog or rollback works.
+
 SBOM, license, and vulnerability evidence is mandatory. Export must fail if
 Yocto did not produce a structurally valid image SPDX bundle, image license
 archive containing the required manifests, or image CVE JSON report. The NVD

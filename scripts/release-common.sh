@@ -25,6 +25,27 @@ validate_https_origin() {
     fi
 }
 
+# mender-artifact 4.4 reports "Compatible types". Accept the older label
+# too, but never a partial match, multiple devices or conflicting records.
+validate_pi_identity() {
+    local metadata=$1 name=$2 device=$3
+    [[ $(grep -c '^  Name:' <<<"$metadata") -eq 1 &&
+       $(grep -Ec '^  Compatible (types|devices):' <<<"$metadata") -eq 1 ]] &&
+        grep -Fqx "  Name: $name" <<<"$metadata" &&
+        grep -Fqx -e "  Compatible types: [$device]" \
+                  -e "  Compatible devices: [$device]" <<<"$metadata" || {
+        echo "Unexpected or ambiguous Pi artifact name or device type" >&2
+        return 1
+    }
+}
+
+# Check the actual commit hook before signing and again before publishing.
+validate_pi_health_script() {
+    local artifact=$1 health=ArtifactCommit_Enter_50_cosmopod-health
+    tar -xOf "$artifact" header.tar.gz | tar -xzOf - "scripts/$health" |
+        cmp - "$root/meta-cosmopod/recipes-core/cosmopod-config/files/$health"
+}
+
 # Validate the payload, not just tar member names (which can name dangling links).
 validate_spdx_bundle() {
     local archive=$1 board=$2

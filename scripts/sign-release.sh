@@ -544,18 +544,7 @@ cmp -s -- "$release_temp_dir/$cve_gate" "$temp_dir/cve-gate-replay.txt" || {
 }
 
 metadata=$(mender-artifact read "$snapshot_input")
-actual_name=$(sed -n 's/^  Name: //p' <<< "$metadata")
-[[ $(grep -c '^  Name: ' <<< "$metadata") -eq 1 &&
-   "$actual_name" == "$artifact_name" ]] || {
-    echo "Unsigned artifact name does not match build manifest" >&2
-    exit 1
-}
-actual_devices=$(sed -n 's/^  Compatible devices: \[\(.*\)\]$/\1/p' <<< "$metadata")
-[[ $(grep -c '^  Compatible devices: ' <<< "$metadata") -eq 1 &&
-   "$actual_devices" == "$device_type" ]] || {
-    echo "Unsigned artifact device type does not match build manifest" >&2
-    exit 1
-}
+validate_pi_identity "$metadata" "$artifact_name" "$device_type"
 [[ $(grep -Fxc '  Signature: no signature' <<< "$metadata") -eq 1 ]] || {
     echo "Input is not an unsigned Mender Artifact" >&2
     exit 1
@@ -565,6 +554,7 @@ actual_devices=$(sed -n 's/^  Compatible devices: \[\(.*\)\]$/\1/p' <<< "$metada
     exit 1
 }
 mender-artifact validate "$snapshot_input"
+validate_pi_health_script "$snapshot_input"
 if mender-artifact validate "$snapshot_input" -k "$public" >/dev/null 2>&1; then
     echo "Unsigned artifact unexpectedly passed required-signature validation" >&2
     exit 1

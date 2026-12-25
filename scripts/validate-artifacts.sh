@@ -68,32 +68,6 @@ native_tool() {
         -path "*/usr/bin/$tool" -print -quit
 }
 
-image_rootfs() {
-    local machine artifact candidate resolved
-    case "$board" in
-        pi4)
-            machine=raspberrypi4-64
-            artifact=cosmopod-rpi4-64
-            ;;
-        pi5)
-            machine=raspberrypi5
-            artifact=cosmopod-rpi5
-            ;;
-        *)
-            echo "No deployed ext4 rootfs is defined for $board" >&2
-            return 1
-            ;;
-    esac
-
-    candidate="$tmp_dir/deploy/images/$machine/cosmopod-image-$artifact.ext4"
-    resolved=$(readlink -f -- "$candidate")
-    [[ "$resolved" == "$tmp_dir/deploy/images/$machine/"* && -f "$resolved" ]] || {
-        echo "Missing deployed rootfs for $board: $candidate" >&2
-        return 1
-    }
-    printf '%s\n' "$resolved"
-}
-
 validate_checksum_index() {
     local expected_entries=$1
     local expected_checksum_entries actual_checksum_entries
@@ -511,6 +485,13 @@ partition_value() {
         -s "$tag" -o value "$image"
 }
 
+validate_pi_payload() {
+    local artifact=$1 device=$2 filesystem=$3
+    validate_pi_health_script "$artifact" || return 1
+    tar -xOf "$artifact" data/0000.tar.gz | tar -xzOf - "cosmopod-image-$device.ext4" |
+        cmp - "$filesystem"
+}
+
 validate_pi() {
     local image mender raw rootfs device_type artifact_tool os_release metadata
     local signed signed_record signed_checksum signed_metadata public
@@ -523,7 +504,7 @@ validate_pi() {
         device_type=cosmopod-rpi5
     fi
 
-    for tool in xz file fdisk sfdisk partx blkid debugfs; do require "$tool"; done
+    for tool in xz file fdisk sfdisk partx blkid debugfs dd cmp stat tar; do require "$tool"; done
     xz --test --verbose "$image"
     file "$image" "$mender"
 
@@ -544,6 +525,18 @@ validate_pi() {
     [[ $(partition_value "$raw" 4 TYPE) == ext4 ]]
     [[ $(partition_value "$raw" 4 LABEL) == data ]]
 
+    # Inspect the exported factory slot, not a mutable deploy symlink from another build.
+    # Slot B is initially empty but must fit the same update.
+    local start sectors inactive_sectors
+    read -r start sectors < <(partx -g -n 2 -o START,SECTORS "$raw")
+    read -r inactive_sectors < <(partx -g -n 3 -o SECTORS "$raw")
+    (( sectors > 0 && inactive_sectors == sectors ))
+    rootfs=$(mktemp "$build_root/$board-rootfs.XXXXXX")
+    temp_files+=("$rootfs")
+    dd if="$raw" of="$rootfs" bs=4M iflag=skip_bytes,count_bytes conv=sparse \
+        skip=$((start * 512)) count=$((sectors * 512)) status=none
+    [[ $(stat -c %s "$rootfs") -eq $((sectors * 512)) ]]
+
     artifact_tool=${MENDER_ARTIFACT:-$(find "$tmp_dir/work/x86_64-linux/mender-artifact-native" \
         -type f -executable \( -path '*/build/bin/mender-artifact' -o -path '*/usr/bin/mender-artifact' \) \
         -print -quit)}
@@ -551,19 +544,19 @@ validate_pi() {
     "$artifact_tool" validate "$mender"
     metadata=$("$artifact_tool" read "$mender")
     printf '%s\n' "$metadata"
-    grep -Fq "cosmopod-os-$version-$board" <<<"$metadata"
-    grep -Fq "$device_type" <<<"$metadata"
+    validate_pi_identity "$metadata" "cosmopod-os-$version-$board" "$device_type"
+    validate_pi_payload "$mender" "$device_type" "$rootfs"
+    public="$root/meta-cosmopod/recipes-mender/mender/files/artifact-verify-key.pem"
 
     signed="Cosmopod-OS-$version-$board.mender"
     signed_record="$signed.signing-record.txt"
     signed_checksum="$signed.sha256"
     if [[ -f "$signed" ]]; then
-        public="$root/meta-cosmopod/recipes-mender/mender/files/artifact-verify-key.pem"
         (cd "$out_dir" && sha256sum --check --strict "$signed_checksum")
         "$artifact_tool" validate "$signed" -k "$public"
         signed_metadata=$("$artifact_tool" read "$signed")
-        grep -Fq "cosmopod-os-$version-$board" <<<"$signed_metadata"
-        grep -Fq "$device_type" <<<"$signed_metadata"
+        validate_pi_identity "$signed_metadata" "cosmopod-os-$version-$board" "$device_type"
+        validate_pi_payload "$signed" "$device_type" "$rootfs"
         grep -Fqx 'format=cosmopod-signing-record-v2' "$signed_record"
         grep -Fqx 'update_mode=standalone' "$signed_record"
         grep -Fqx "artifact_name=cosmopod-os-$version-$board" "$signed_record"
@@ -587,7 +580,10 @@ validate_pi() {
         grep -Fqx 'release_index_authenticated=true' "$signed_record"
     fi
 
-    rootfs=$(image_rootfs)
+    debugfs -R 'cat /etc/mender/artifact-verify-key.pem' "$rootfs" 2>/dev/null | cmp - "$public"
+    debugfs -R 'cat /usr/share/cosmopod/pi-hardware' "$rootfs" 2>/dev/null | grep -Fx 'raspberry-pi'
+    debugfs -R 'cat /etc/systemd/system.conf.d/60-cosmopod-watchdog.conf' "$rootfs" 2>/dev/null |
+        cmp - "$root/meta-cosmopod/recipes-core/cosmopod-pi-config/files/60-cosmopod-watchdog.conf"
     os_release=$(mktemp "${COSMOPOD_BUILD_ROOT:-"$HOME/.cache/cosmopod-os"}/$board-os-release.XXXXXX")
     temp_files+=("$os_release")
     debugfs -R 'cat /usr/lib/os-release' "$rootfs" > "$os_release" 2>/dev/null
