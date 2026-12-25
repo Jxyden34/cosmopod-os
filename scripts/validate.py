@@ -26,7 +26,10 @@ def check_pins() -> None:
         fail("all kas commit pins must be full 40-character SHAs")
     if re.search(r"^\s+(branch|refspec):", text, re.MULTILINE):
         fail("floating branch/refspec found in reproducible kas config")
-    openssh = (ROOT / "meta-cosmopod/recipes-connectivity/openssh/openssh_10.6p2.bb").read_text(encoding="utf-8")
+    openssh_dir = ROOT / "meta-cosmopod/recipes-connectivity/openssh"
+    if {p.name for p in openssh_dir.glob("openssh_*.bb")} != {"openssh_10.6p2.bb"}:
+        fail("ship only the pinned OpenSSH 10.6p2 recipe")
+    openssh = (openssh_dir / "openssh_10.6p2.bb").read_text(encoding="utf-8")
     if 'SRC_URI[sha256sum] = "9ae44872090cf2f06b3cf9ff147e7f16f309671340763ed2f99248398ae29d5b"' not in openssh:
         fail("OpenSSH 10.6p2 source checksum must remain pinned")
     zlib = (ROOT / "meta-cosmopod/recipes-core/zlib/zlib_1.4.bb").read_text(encoding="utf-8")
