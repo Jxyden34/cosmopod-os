@@ -39,8 +39,10 @@ visible.
 
 ## Provision
 
-Rename `cosmopod.conf.example` to `cosmopod.conf`. At minimum, paste an SSH
-public key:
+Rename `cosmopod.conf.example` to `cosmopod.conf`. For headless use, paste
+your entire OpenSSH **public** key on one line. Do not copy the private key.
+Leaving `SSH_PUBLIC_KEY` empty is for local desktop use only. Leave both Wi-Fi
+fields empty for wired Ethernet. Save the file as UTF-8, not UTF-16.
 
 ```ini
 COSMOPOD_HOSTNAME=cosmopod
@@ -61,6 +63,12 @@ Get-Content $HOME\.ssh\cosmopod.pub
 
 Parser accepts only documented keys and never evaluates shell expressions.
 Standalone update downloads require HTTPS. No backend credentials are needed.
+
+Before powering the Pi on, check your public key with
+`ssh-keygen -lf $HOME\.ssh\cosmopod.pub`. The example's `...` is a placeholder.
+If setup rejects the file, correct `cosmopod.conf` on the boot partition
+after a clean shutdown and boot again. Once provisioning completes,
+editing the boot partition does not replace the account's SSH keys.
 
 The first-boot service:
 

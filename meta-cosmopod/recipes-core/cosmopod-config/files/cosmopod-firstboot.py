@@ -3,8 +3,6 @@
 
 from __future__ import annotations
 
-import base64
-import binascii
 import os
 from pathlib import Path
 import re
@@ -66,16 +64,15 @@ def validate_ssh_key(value: str) -> str:
     fields = value.split()
     if len(fields) < 2 or fields[0] not in SSH_TYPES:
         raise ValueError("SSH_PUBLIC_KEY must be an ed25519, RSA, or P-256 OpenSSH public key")
-    try:
-        decoded = base64.b64decode(fields[1], validate=True)
-    except (binascii.Error, ValueError) as exc:
-        raise ValueError("SSH_PUBLIC_KEY contains invalid base64") from exc
-    if len(decoded) < 4:
-        raise ValueError("SSH_PUBLIC_KEY contains a truncated OpenSSH blob")
-    type_length = int.from_bytes(decoded[:4], "big")
-    embedded_type = decoded[4 : 4 + type_length]
-    if type_length < 1 or embedded_type != fields[0].encode("ascii"):
-        raise ValueError("SSH_PUBLIC_KEY type does not match its OpenSSH blob")
+    # Parse the entire public key with the image's OpenSSH, not just its
+    # algorithm prefix. Exclude comments and never log the supplied value.
+    check = subprocess.run(
+        ["ssh-keygen", "-l", "-f", "-"],
+        input=f"{fields[0]} {fields[1]}\n", text=True,
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+    if check.returncode:
+        raise ValueError("SSH_PUBLIC_KEY is not a complete OpenSSH public key")
     return " ".join(fields)
 
 
@@ -84,39 +81,44 @@ def run(*args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
 
 
 def provision(config: dict[str, str]) -> None:
-    STATE_DIR.mkdir(parents=True, exist_ok=True)
-
+    # Invalid input must not replace a working login or network profile.
     hostname = validate_hostname(config.get("COSMOPOD_HOSTNAME", "cosmopod"))
+    ssh_key = config.get("SSH_PUBLIC_KEY", "").strip()
+    if ssh_key:
+        ssh_key = validate_ssh_key(ssh_key)
+    country = config.get("WIFI_COUNTRY", "GB").upper()
+    if not re.fullmatch(r"[A-Z]{2}", country):
+        raise ValueError("WIFI_COUNTRY must be a two-letter country code")
+    ssid = config.get("WIFI_SSID", "")
+    wifi_password = config.get("WIFI_PASSWORD", "")
+    if len(ssid.encode("utf-8")) > 32:
+        raise ValueError("WIFI_SSID is longer than 32 bytes")
+    if wifi_password and not ssid:
+        raise ValueError("WIFI_PASSWORD requires WIFI_SSID")
+    if wifi_password and not 8 <= len(wifi_password.encode("utf-8")) <= 63:
+        raise ValueError("WIFI_PASSWORD must be 8-63 UTF-8 bytes for WPA-PSK")
+
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
     (STATE_DIR / "hostname").write_text(hostname + "\n", encoding="utf-8")
     Path("/etc/hostname").write_text(hostname + "\n", encoding="utf-8")
     run("hostnamectl", "set-hostname", hostname, check=False)
 
-    ssh_key = config.get("SSH_PUBLIC_KEY", "").strip()
     if ssh_key:
         ssh_dir = STATE_DIR / "home" / ".ssh"
         ssh_dir.mkdir(parents=True, exist_ok=True)
         os.chmod(ssh_dir, 0o700)
         authorized_keys = ssh_dir / "authorized_keys"
-        authorized_keys.write_text(validate_ssh_key(ssh_key) + "\n", encoding="utf-8")
+        authorized_keys.write_text(ssh_key + "\n", encoding="utf-8")
         os.chmod(authorized_keys, 0o600)
         run("chown", "-R", "cosmopod:cosmopod", str(ssh_dir))
 
-    country = config.get("WIFI_COUNTRY", "GB").upper()
-    if not re.fullmatch(r"[A-Z]{2}", country):
-        raise ValueError("WIFI_COUNTRY must be a two-letter country code")
     (STATE_DIR / "wifi-country").write_text(country + "\n", encoding="utf-8")
     run("iw", "reg", "set", country, check=False)
 
-    ssid = config.get("WIFI_SSID", "")
-    wifi_password = config.get("WIFI_PASSWORD", "")
     if ssid:
-        if len(ssid.encode("utf-8")) > 32:
-            raise ValueError("WIFI_SSID is longer than 32 bytes")
         run("nmcli", "connection", "delete", "cosmopod-wifi", check=False)
         run("nmcli", "connection", "add", "type", "wifi", "ifname", "wlan0", "con-name", "cosmopod-wifi", "ssid", ssid)
         if wifi_password:
-            if not 8 <= len(wifi_password.encode("utf-8")) <= 63:
-                raise ValueError("WIFI_PASSWORD must be 8-63 UTF-8 bytes for WPA-PSK")
             run("nmcli", "connection", "modify", "cosmopod-wifi", "wifi-sec.key-mgmt", "wpa-psk")
         run("nmcli", "connection", "modify", "cosmopod-wifi", "connection.autoconnect", "yes")
         if wifi_password:
@@ -147,7 +149,7 @@ def main() -> int:
         return 0
 
     try:
-        config = parse_config_text(config_path.read_text(encoding="utf-8"))
+        config = parse_config_text(config_path.read_text(encoding="utf-8-sig"))
         provision(config)
         receipt = config_path.with_name("cosmopod-provisioned.txt")
         receipt.write_text("Provisioning complete. Remove this card only after clean shutdown.\n", encoding="utf-8")

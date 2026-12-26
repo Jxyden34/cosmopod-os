@@ -1,8 +1,12 @@
 from __future__ import annotations
 
 import importlib.util
+import io
 from pathlib import Path
+import subprocess
+import tempfile
 import unittest
+from unittest.mock import patch
 
 
 MODULE_PATH = (
@@ -55,10 +59,62 @@ class ConfigParserTests(unittest.TestCase):
         )
         for value in (
             "ssh-ed25519 AAAA operator",
+            "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5 type-without-payload",
             f"ssh-rsa {valid_blob} operator",
         ):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 FIRSTBOOT.validate_ssh_key(value)
+
+    def test_real_openssh_public_keys(self) -> None:
+        for algorithm in ("ed25519", "rsa", "ecdsa"):
+            with self.subTest(algorithm=algorithm), tempfile.TemporaryDirectory() as tmp:
+                key = Path(tmp) / "disposable"
+                subprocess.run(["ssh-keygen", "-q", "-t", algorithm, "-N", "",
+                                "-C", "headless test", "-f", str(key)], check=True)
+                line = key.with_suffix(".pub").read_text(encoding="utf-8").strip()
+                self.assertEqual(FIRSTBOOT.validate_ssh_key(line), line)
+
+    def test_invalid_setup_keeps_config_for_retry_without_changing_state(self) -> None:
+        for invalid in (
+            "SSH_PUBLIC_KEY=ssh-ed25519 AAAAC3NzaC1lZDI1NTE5",
+            "WIFI_COUNTRY=UKX",
+            "WIFI_PASSWORD=not-a-real-secret",
+            "WIFI_SSID=test\nWIFI_PASSWORD=short",
+            "WIFI_SSID=" + "é" * 17,
+        ):
+            with self.subTest(field=invalid.split("=")[0]), tempfile.TemporaryDirectory() as tmp:
+                boot = Path(tmp) / "cosmopod.conf"
+                state = Path(tmp) / "persistent"
+                boot.write_text(invalid, encoding="utf-8")
+                errors = io.StringIO()
+                with (
+                    patch.object(FIRSTBOOT, "BOOT_CONFIGS", (boot,)),
+                    patch.object(FIRSTBOOT, "STATE_DIR", state),
+                    patch.object(FIRSTBOOT, "run") as run,
+                    patch.object(Path, "write_text") as write,
+                    patch("sys.stderr", errors),
+                ):
+                    self.assertEqual(FIRSTBOOT.main(), 1)
+                    run.assert_not_called()
+                    write.assert_not_called()
+                self.assertFalse(state.exists())
+                self.assertEqual(boot.read_text(encoding="utf-8"), invalid)
+                self.assertNotIn("not-a-real-secret", errors.getvalue())
+
+    def test_windows_utf8_boot_file(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            boot = Path(tmp) / "cosmopod.conf"
+            boot.write_bytes(b"\xef\xbb\xbfCOSMOPOD_HOSTNAME=headless\r\n")
+            with (
+                patch.object(FIRSTBOOT, "BOOT_CONFIGS", (boot,)),
+                patch.object(FIRSTBOOT, "STATE_DIR", Path(tmp)),
+                patch.object(FIRSTBOOT, "provision") as provision,
+                patch.object(FIRSTBOOT.os, "sync", create=True),
+            ):
+                self.assertEqual(FIRSTBOOT.main(), 0)
+                provision.assert_called_once_with({"COSMOPOD_HOSTNAME": "headless"})
+            self.assertFalse(boot.exists())
+            self.assertTrue((Path(tmp) / "provisioned-v1").is_file())
 
 
 if __name__ == "__main__":
