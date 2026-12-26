@@ -48,8 +48,11 @@ def check_pins() -> None:
     if 'PV = "3.5.2"' not in rsync or 'a10d591825251e070f74c98df3daad195def4ed81b4a2de16169026aea33f6c8' not in rsync:
         fail("rsync 3.5.2 version and source checksum must remain pinned")
     sqlite = (ROOT / "meta-cosmopod/recipes-support/sqlite/sqlite3_%.bbappend").read_text(encoding="utf-8")
-    if 'PV = "3.54.1"' not in sqlite or '926ef8d3eab93fbf6e06011901273eec076b25594a4e1cdadd50c987f4f6d64e' not in sqlite:
-        fail("SQLite 3.54.1 version and source checksum must remain pinned")
+    if 'PV = "3.55.0"' not in sqlite or '1d9c4569215c99f8e8e1c4a8aa405a89105de45bb1ce010a6bfba9dfa74049e8' not in sqlite:
+        fail("SQLite 3.55.0 version and source checksum must remain pinned")
+    curl = (ROOT / "meta-cosmopod/recipes-support/curl/curl_8.19.0.bbappend").read_text(encoding="utf-8")
+    if 'PV = "8.24.0"' not in curl or 'fc2186817a3966cc99567da5d7284bcd5ed0538d654a634f666ebeeeebe4b174' not in curl:
+        fail("curl 8.24.0 version and source checksum must remain pinned")
 
 
 def check_build_supply_chain() -> None:
