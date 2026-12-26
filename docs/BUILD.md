@@ -186,7 +186,12 @@ Build wrapper clears KAS/BitBake target, task, machine, distro, path, and
 parallelism environment overrides before invoking KAS; recorded configuration
 therefore cannot be silently replaced by inherited shell state.
 
-Pi validation extracts slot A from the exported factory image, checks that
+Pi validation reads the FAT partition without mounting it, using `mdir` and
+`mtype` from the host or the build's native mtools. It requires the board's
+boot files and an unchanged `cosmopod.conf.example`, rejects a live
+`cosmopod.conf`, and checks the enabled first-boot and persistence services,
+their scripts and the SSH policy against the checkout.
+It extracts slot A from the exported factory image, checks that
 slot B has the same capacity, and compares the update filesystem byte for
 byte with slot A. It checks the embedded trust key, watchdog policy, and
 commit health script against the checkout. These checks do not boot a Pi
@@ -293,9 +298,9 @@ do not prove physical Pi qualification for this version.
 
 The fresh build-time CVE gates failed: 115 denied findings on each Pi target
 and 188 on VM, with zero waivers. These reports are historical build evidence,
-not a substitute for a fresh scan before release promotion. Production
-signing, a working Mender backend, signed OTA/rollback and physical hardware
-qualification remain required. Version 0.61.0 starts remediation with the
+not a substitute for a fresh scan before release promotion. Current gates
+require production signing, standalone OTA/rollback and physical hardware
+qualification. Version 0.61.0 starts remediation with the
 upstream curl 8.22.0 and OpenSSL 3.5.8 security updates; its build and security
 results must be established independently.
 
@@ -315,9 +320,9 @@ compatibility (`cosmopod-rpi4-64` and `cosmopod-rpi5`) were validated. No real
 Raspberry Pi boot has been claimed.
 
 The development artifacts are deliberately unqualified: the fresh CVE gate
-denied 237 VM findings and 298 findings for each Pi target. Production signing,
-backend deployment at `https://kys.dpdns.org`, signed OTA commit/rollback, and
-physical hardware testing remain mandatory before release promotion.
+denied 237 VM findings and 298 findings for each Pi target. See the current
+[standalone update gates](UPDATE-SYSTEM.md#acceptance-gates-before-100);
+hosted backend deployment is not required.
 
 ## Hardware acceptance gate
 

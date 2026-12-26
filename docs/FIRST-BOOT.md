@@ -5,8 +5,11 @@
 - Raspberry Pi 4: `...-pi4.img.xz`
 - Raspberry Pi 5: `...-pi5.img.xz`
 
-Use an 8 GB or larger SD card or supported USB storage. A normal `.iso` is not
-bootable by Raspberry Pi firmware; use the partitioned `.img.xz` release.
+Use an 8 GB or larger microSD card. A USB card reader is fine for writing the
+card, but insert it into the Pi's microSD slot for boot. The current U-Boot
+script selects MMC, and the OS mounts `/uboot` and `/data` from `mmcblk0`.
+These images are not USB-boot images. Use the partitioned `.img.xz`, not the
+x86 ISO.
 
 ## Verify release
 
@@ -72,7 +75,9 @@ trusted during provisioning.
 
 ## Connect
 
-Wayland/Weston starts on the attached display. SSH starts only with key auth:
+No monitor is required. For wired setup, leave the Wi-Fi fields empty and
+connect Ethernet to a network with DHCP before powering up. Weston uses its
+headless backend when no display is connected. SSH requires your key:
 
 ```bash
 ssh -i ~/.ssh/cosmopod cosmopod@cosmopod.local

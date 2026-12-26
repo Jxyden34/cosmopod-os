@@ -11,6 +11,13 @@ jobs:
   source:
     runs-on: ubuntu-24.04
     steps:
+      - name: Install tools for unprivileged Pi boot image tests
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends fdisk mtools
+          for tool in sfdisk partx mformat mcopy mdir mtype; do
+            command -v "$tool"
+          done
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
@@ -19,13 +26,15 @@ jobs:
       - run: python -m unittest discover -s tests -v
       - name: Parse shell scripts
         run: |
-          bash -n scripts/*.sh backend/scripts/*.sh backend/production/*.sh \
+          for script in scripts/*.sh backend/scripts/*.sh backend/production/*.sh \
             meta-cosmopod/recipes-core/cosmopod-config/files/cosmopod-persist.sh \
             meta-cosmopod/recipes-core/cosmopod-config/files/ArtifactCommit_Enter_50_cosmopod-health \
             meta-cosmopod/recipes-core/cosmopod-vm-config/files/cosmopod-vm-data \
             meta-cosmopod/recipes-core/cosmopod-vm-config/files/cosmopod-vm-remount-condition \
             meta-cosmopod/recipes-core/cosmopod-vm-config/files/cosmopod-vm-smoke-condition \
-            meta-cosmopod/recipes-core/cosmopod-vm-config/files/cosmopod-vm-smoke
+            meta-cosmopod/recipes-core/cosmopod-vm-config/files/cosmopod-vm-smoke; do
+            bash -n "$script"
+          done
       - name: ShellCheck backend scripts
         run: |
           shellcheck --severity=error --external-sources \

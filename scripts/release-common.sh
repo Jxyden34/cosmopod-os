@@ -39,6 +39,36 @@ validate_pi_identity() {
     }
 }
 
+validate_pi_boot() {
+    local image=$1 target=$2 start sectors fat listing file bytes
+    local template=$3
+    local -a files=(config.txt cmdline.txt boot.scr)
+    case "$target" in
+        pi4) files+=(kernel8.img bcm2711-rpi-4-b.dtb start4.elf fixup4.dat) ;;
+        pi5) files+=(kernel_2712.img bcm2712-rpi-5-b.dtb) ;;
+        *) return 1 ;;
+    esac
+    # Read the actual first partition without mounting or modifying the media.
+    read -r start sectors < <(partx -g -n 1 -o START,SECTORS "$image") || return 1
+    (( start > 0 && sectors > 0 )) || return 1
+    fat="$image@@$((start * 512))"
+    listing=$(mdir -b -i "$fat" ::/) || return 1
+    if grep -Eiq '^::/cosmopod\.conf$' <<< "$listing"; then
+        echo "Factory boot partition contains a live provisioning file" >&2
+        return 1
+    fi
+    mtype -i "$fat" ::/cosmopod.conf.example | cmp - "$template" || {
+        echo "Missing or changed factory provisioning template" >&2
+        return 1
+    }
+    for file in "${files[@]}"; do
+        if ! bytes=$(mtype -i "$fat" "::/$file" | wc -c) || (( bytes == 0 )); then
+            echo "Missing, unreadable or empty $target boot file: $file" >&2
+            return 1
+        fi
+    done
+}
+
 # Check the actual commit hook before signing and again before publishing.
 validate_pi_health_script() {
     local artifact=$1 health=ArtifactCommit_Enter_50_cosmopod-health

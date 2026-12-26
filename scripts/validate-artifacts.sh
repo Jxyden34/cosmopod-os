@@ -485,6 +485,28 @@ partition_value() {
         -s "$tag" -o value "$image"
 }
 
+validate_pi_provisioning() {
+    local LC_ALL=C
+    export LC_ALL
+    local fs=$1 unit
+    local config="$root/meta-cosmopod/recipes-core/cosmopod-config/files"
+    for unit in cosmopod-firstboot cosmopod-persist; do
+        debugfs -R "stat /etc/systemd/system/multi-user.target.wants/$unit.service" "$fs" 2>/dev/null |
+            grep -Fx "Fast link dest: \"/usr/lib/systemd/system/$unit.service\"" >/dev/null || {
+                echo "Factory service is not enabled: $unit" >&2
+                return 1
+            }
+        debugfs -R "cat /usr/lib/systemd/system/$unit.service" "$fs" 2>/dev/null |
+            cmp - "$config/$unit.service" || return 1
+    done
+    debugfs -R 'cat /usr/libexec/cosmopod-firstboot' "$fs" 2>/dev/null |
+        cmp - "$config/cosmopod-firstboot.py" || return 1
+    debugfs -R 'cat /usr/libexec/cosmopod-persist' "$fs" 2>/dev/null |
+        cmp - "$config/cosmopod-persist.sh" || return 1
+    debugfs -R 'cat /etc/ssh/sshd_config.d/50-cosmopod-sshd.conf' "$fs" 2>/dev/null |
+        cmp - "$config/50-cosmopod-sshd.conf" || return 1
+}
+
 validate_pi_payload() {
     local artifact=$1 device=$2 filesystem=$3
     validate_pi_health_script "$artifact" || return 1
@@ -524,6 +546,11 @@ validate_pi() {
     [[ $(partition_value "$raw" 3 TYPE) == ext4 ]]
     [[ $(partition_value "$raw" 4 TYPE) == ext4 ]]
     [[ $(partition_value "$raw" 4 LABEL) == data ]]
+    local PATH="$PATH:$tmp_dir/sysroots-components/x86_64/mtools-native/usr/bin"
+    require mdir
+    require mtype
+    validate_pi_boot "$raw" "$board" \
+        "$root/meta-cosmopod/recipes-core/cosmopod-config/files/cosmopod.conf.example"
 
     # Inspect the exported factory slot, not a mutable deploy symlink from another build.
     # Slot B is initially empty but must fit the same update.
@@ -536,6 +563,7 @@ validate_pi() {
     dd if="$raw" of="$rootfs" bs=4M iflag=skip_bytes,count_bytes conv=sparse \
         skip=$((start * 512)) count=$((sectors * 512)) status=none
     [[ $(stat -c %s "$rootfs") -eq $((sectors * 512)) ]]
+    validate_pi_provisioning "$rootfs"
 
     artifact_tool=${MENDER_ARTIFACT:-$(find "$tmp_dir/work/x86_64-linux/mender-artifact-native" \
         -type f -executable \( -path '*/build/bin/mender-artifact' -o -path '*/usr/bin/mender-artifact' \) \

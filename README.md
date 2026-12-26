@@ -16,7 +16,7 @@ standalone recovery, security, and publishing qualification described in
 ## What it produces
 
 - `Cosmopod-OS-<version>-pi4.img.xz` or `...-pi5.img.xz`: factory image for an
-  SD card or USB storage device.
+  microSD card. The current Pi boot scripts and partition mounts target MMC.
 - `Cosmopod-OS-<version>-<board>-unsigned.mender`: unsigned full-OS update
   emitted by the build. The offline signing helper creates the publishable
   `...-<board>.mender` artifact for devices already running Cosmopod OS.
