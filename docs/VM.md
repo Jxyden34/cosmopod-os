@@ -58,12 +58,33 @@ PPM screen image. Raw/normalized serial, QEMU, Weston, SSH, screen, TAP, and
 checksum evidence is written below
 `out/<version>/vm-<channel>/smoke/`.
 
-Current 0.1.0 artifacts predate this reporter. Rebuild them before running this
-command; a timeout against the older media is expected and is not a pass.
+The original 0.1.0 artifacts predate this reporter. A timeout against older
+media is not a pass.
 
 The ISO is ephemeral: `/data` uses tmpfs and changes disappear after shutdown.
 The QCOW2 disk has a persistent `cosmopod-data` partition. Neither VM format
 uses Raspberry Pi Mender A/B OTA; standalone A/B updates are Pi-only.
+
+## Test a real SSH login on QCOW2
+
+Run this additional check on a trusted development or release disk with
+the expected SHA-256 from the build record. It needs Linux with KVM,
+Python 3.11+, QEMU with Unix-socket user forwarding, OVMF 4M firmware in
+`/usr/share/OVMF`, OpenSSH, OpenBSD netcat, `partx`, and mtools on `PATH`.
+Use a private work directory with space for a raw copy of the VM disk.
+
+```bash
+python3 scripts/smoke-vm-login.py "$QCOW2" --sha256 "$EXPECTED_SHA256" --work-dir "$SCRATCH"
+```
+
+The check provisions a disposable public key through the copy's EFI partition
+and boots it twice without the smoke reporter. SSH is forwarded to a private
+Unix socket only. The second boot must have a different boot ID, accept the
+same key and present the same SSH host key. Both logins check OS version,
+first-boot completion, persistence, NetworkManager, sshd and Weston. The
+check also verifies that the setup file was consumed, a receipt appeared
+and the original QCOW2 digest did not change. The scratch disk and key are
+discarded. This supplements the ISO and two-boot graphical smoke tests.
 
 ## First VM login and SSH
 
