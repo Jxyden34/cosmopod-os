@@ -53,6 +53,9 @@ def check_pins() -> None:
     curl = (ROOT / "meta-cosmopod/recipes-support/curl/curl_8.19.0.bbappend").read_text(encoding="utf-8")
     if 'PV = "8.24.0"' not in curl or 'fc2186817a3966cc99567da5d7284bcd5ed0538d654a634f666ebeeeebe4b174' not in curl:
         fail("curl 8.24.0 version and source checksum must remain pinned")
+    wpa = (ROOT / "meta-cosmopod/recipes-connectivity/wpa-supplicant/wpa-supplicant_2.11.bbappend").read_text(encoding="utf-8")
+    if 'PV = "2.12.2"' not in wpa or '69355cba5418b1beefbb0ab1dee8516ad863b19abab942b22535b6cd113012c5' not in wpa:
+        fail("wpa-supplicant 2.12.2 version and source checksum must remain pinned")
 
 
 def check_build_supply_chain() -> None:

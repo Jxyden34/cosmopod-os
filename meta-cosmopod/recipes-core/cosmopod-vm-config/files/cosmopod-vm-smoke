@@ -251,8 +251,16 @@ else
     fail_check sshd.syntax invalid
 fi
 
-sshd_effective=$(/usr/sbin/sshd -T \
-    -C user=cosmopod,host=cosmopod,addr=127.0.0.1 2>/dev/null || true)
+# OpenSSH 10.6 prints canonical keyword casing. Only keywords are
+# case-insensitive; usernames, host key paths and values must match exactly.
+if sshd_effective=$(/usr/sbin/sshd -T \
+    -C user=cosmopod,host=cosmopod,addr=127.0.0.1 2>/dev/null); then
+    sshd_effective=$(printf '%s\n' "$sshd_effective" |
+        awk '{print tolower($1) substr($0, length($1) + 1)}')
+else
+    fail_check sshd.effective-config unavailable
+    sshd_effective=
+fi
 check_effective_sshd_value passwordauthentication no
 check_effective_sshd_value kbdinteractiveauthentication no
 check_effective_sshd_value permitemptypasswords no

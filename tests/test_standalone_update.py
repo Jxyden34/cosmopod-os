@@ -157,6 +157,20 @@ class StandaloneUpdateTests(unittest.TestCase):
             with self.subTest(text=text), self.assertRaises(ValueError):
                 UPDATER.artifact_digest(text, self.filename)
 
+    def test_candidate_accepts_final_but_never_offers_candidates(self):
+        self.os_release.write_text('ID=cosmopod\nVERSION_ID=1.0.0-rc.1\n')
+        current = UPDATER.installed_version()
+        self.assertEqual(current, "1.0.0-rc.1")
+        self.assertLess(UPDATER.version_tuple(current, installed=True),
+                        UPDATER.version_tuple("1.0.0"))
+        with self.assertRaisesRegex(ValueError, "downgrade"):
+            UPDATER.install_release("0.99.0", "pi4")
+        with self.assertRaises(ValueError):
+            UPDATER.release_version("1.0.0-rc.2")
+        for bad in ("1.0.0-rc.0", "1.0.0-rc.01", "1.0.0-rc.", "1.0.0-rc.1+extra"):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                UPDATER.version_tuple(bad, installed=True)
+
     def test_version_and_device_selection(self):
         for value in ("../evil", "1.0.0-dev", "01.0.0", "v1.0.0", "1.0.0?x"):
             with self.subTest(value=value), self.assertRaises(ValueError):
@@ -215,7 +229,7 @@ class StandaloneUpdateTests(unittest.TestCase):
                 UPDATER.download("https://github.com/example", destination, 1)
 
     def test_publisher_rejects_unsafe_versions_without_running_gh(self):
-        for version in ("../evil", "v1.0.0", "1.0.0-dev", "01.2.3"):
+        for version in ("../evil", "v1.0.0", "1.0.0-dev", "01.2.3", "1.0.0-rc.0", "1.0.0-rc.01"):
             result = subprocess.run(["bash", str(ROOT / "scripts/publish-release.sh"), version],
                                     capture_output=True, text=True)
             self.assertEqual(result.returncode, 2, result.stderr)

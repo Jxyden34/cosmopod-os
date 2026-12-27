@@ -1,11 +1,15 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-[[ $# == 1 && $1 =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || {
+[[ $# == 1 && $1 =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-rc\.[1-9][0-9]*)?$ ]] || {
     echo 'Usage: scripts/publish-release.sh VERSION' >&2
     exit 2
 }
 version=$1
+release_flags=()
+if [[ "$version" == *-rc.* ]]; then
+    release_flags+=(--prerelease --latest=false)
+fi
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
 cd "$root"
 [[ "$(cat VERSION)" == "$version" && -z "$(git status --porcelain)" ]] || {
@@ -54,6 +58,6 @@ for file in "$stage"/*; do
     }
 done
 gh release create "v$version" "$stage"/* --repo Jxyden34/cosmopod-os \
-    --target "$(git rev-parse HEAD)" --title "Cosmopod OS $version" --draft \
+    --target "$(git rev-parse HEAD)" --title "Cosmopod OS $version" --draft "${release_flags[@]}" \
     --notes 'Signed standalone Pi updates and factory/VM media. Physical qualification and release approval must be reviewed before publishing this draft. See docs/UPDATE-SYSTEM.md for installation and recovery.'
 echo 'Draft uploaded. Publish only after hardware, power-loss and signed update/rollback qualification passes.'

@@ -26,10 +26,15 @@ UNITS = Path("/etc/systemd/system")
 DEVICES = {"cosmopod-rpi4-64": "pi4", "cosmopod-rpi5": "pi5"}
 
 
-def version_tuple(value):
+def version_tuple(value, *, installed=False):
+    # Only the installed image can be an RC. Update targets remain stable-only.
+    base, sep, candidate = value.partition("-rc.")
+    if sep and (not installed or not re.fullmatch(r"[1-9][0-9]*", candidate)):
+        raise ValueError("Invalid or unsupported release candidate")
+    value = base
     if not re.fullmatch(r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)", value):
         raise ValueError("Expected a stable version such as 1.0.0")
-    return tuple(map(int, value.split(".")))
+    return (*map(int, value.split(".")), not sep, int(candidate or 0))
 
 
 def device_board():
@@ -49,7 +54,7 @@ def installed_version():
     if values.get("ID", "").strip('"') != "cosmopod":
         raise ValueError("This is not a Cosmopod OS image")
     value = values["VERSION_ID"].strip('"').removesuffix("-dev")
-    version_tuple(value)
+    version_tuple(value, installed=True)
     return value
 
 
@@ -127,7 +132,7 @@ def save_pending(record):
 
 
 def install_release(version, board):
-    if version_tuple(version) <= version_tuple(installed_version()):
+    if version_tuple(version) <= version_tuple(installed_version(), installed=True):
         raise ValueError("Refusing a same-version update or downgrade")
     if (STATE / "update.json").exists():
         raise ValueError("An update is already pending; inspect status before recovery")
@@ -191,7 +196,7 @@ def main(argv=None):
             version = release_version(args.version)
             current = installed_version()
             print(f"Board: {board}; installed: {current}; release: {version}")
-            print("Update available." if version_tuple(version) > version_tuple(current) else "No newer stable release.")
+            print("Update available." if version_tuple(version) > version_tuple(current, installed=True) else "No newer stable release.")
             return 0
         if args.action == "status":
             print(f"Board: {board}; installed: {installed_version()}")

@@ -11,6 +11,11 @@ Cosmopod OS uses semantic versions.
 - Development artifacts are not promoted by renaming files. The version is
   embedded into `/etc/os-release`, the Mender artifact identity, manifests,
   checksums, and artifact filenames during the build.
+- `1.0.0-rc.1` is a test candidate, not stable. Build it from the matching
+  checkout, never by renaming an older image. Candidate drafts are marked
+  as prereleases, never latest. The Pi updater can move from an installed
+  candidate to a newer signed stable release including `1.0.0`, but never
+  selects an RC as an update target. Use factory media for RC testing.
 - `1.0.0` is reserved for the first fully qualified release. It requires
   successful Raspberry Pi 4 and Pi 5 image builds, x86-64 ISO/VM boot tests,
   Wayland, networking and SSH checks, signed standalone A/B update, commit and

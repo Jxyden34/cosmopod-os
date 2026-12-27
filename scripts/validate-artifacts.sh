@@ -618,7 +618,7 @@ validate_pi() {
     [[ -s "$os_release" ]]
     grep -q '^ID=cosmopod$' "$os_release"
     grep -q '^NAME="Cosmopod OS"$' "$os_release"
-    grep -q "^VERSION_ID=$version$" "$os_release"
+    grep -Fqx "VERSION_ID=$version" "$os_release"
     grep -E '^(ID|NAME|VERSION_ID)=' "$os_release"
     # Inspect the actual built Pi filesystem, not just recipe text.
     local updater_copy mender_config_copy
@@ -720,7 +720,7 @@ validate_vm() {
     [[ -n "$os_release" ]]
     grep -q '^ID=cosmopod$' "$os_release"
     grep -q '^NAME="Cosmopod OS"$' "$os_release"
-    grep -q "^VERSION_ID=$version$" "$os_release"
+    grep -Fqx "VERSION_ID=$version" "$os_release"
     grep -E '^(ID|NAME|VERSION_ID)=' "$os_release"
 }
 
