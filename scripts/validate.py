@@ -41,8 +41,15 @@ def check_pins() -> None:
         fail("zlib 1.4 source checksum must remain pinned")
     distro = (ROOT / "meta-cosmopod/conf/distro/cosmopod.conf").read_text(encoding="utf-8")
     glibc = (ROOT / "meta-cosmopod/recipes-core/glibc/glibc_2.43.bbappend").read_text(encoding="utf-8")
-    if ('SRCREV_glibc = "124e9adcd407737f0462aa4ba38a37678e8941ec"' not in distro
-            or 'CVE_STATUS_STABLE_BACKPORTS:append = " CVE-2026-84243 CVE-2026-100290 CVE-2026-115819"' not in glibc):
+    expected = {
+        "84243", "100290", "115819", "121757", "121758", "124024", "126765",
+        "136270", "145112", "146837", "146838", "148716",
+    }
+    entries = re.findall(r'^CVE_STATUS_STABLE_BACKPORTS:append\s*=\s*"([^"]*)"', glibc, re.MULTILINE)
+    if (re.findall(r'^SRCREV_glibc\s*=\s*"([^"]*)"', distro, re.MULTILINE)
+            != ["894db60b05147859102bdc36ba3923ce76fb6d1a"]
+            or len(entries) != 1
+            or set(entries[0].replace("\\\n", " ").split()) != {f"CVE-2026-{n}" for n in expected}):
         fail("glibc 2.43 source pin and stable backport metadata must remain paired")
     rsync = (ROOT / "meta-cosmopod/recipes-devtools/rsync/rsync_%.bbappend").read_text(encoding="utf-8")
     if 'PV = "3.5.2"' not in rsync or 'a10d591825251e070f74c98df3daad195def4ed81b4a2de16169026aea33f6c8' not in rsync:

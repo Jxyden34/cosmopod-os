@@ -1,3 +1,10 @@
-# The SRCREV_glibc pin in cosmopod.conf includes stable fixes 45e49b1,
-# e6ae66c and 124e9ad on release/2.43/master. Keep this list tied to that pin.
-CVE_STATUS_STABLE_BACKPORTS:append = " CVE-2026-84243 CVE-2026-100290 CVE-2026-115819"
+# release/2.43/master at SRCREV_glibc in cosmopod.conf. Keep in sync with
+# OE-Core's CVE_STATUS_STABLE_BACKPORTS group, not the release waiver list.
+# 45e49b1, e6ae66c, 124e9ad; GLIBC-SA-2026-0029..0032: c35a0335,
+# 5f7cc102, 33dd0584, 95a049c9; 0033..0037: 6570e979, 4abc1ca3,
+# 894db60b (catopen, BZ 35137), 89181131, a518d176 respectively.
+CVE_STATUS_STABLE_BACKPORTS:append = " \
+    CVE-2026-84243 CVE-2026-100290 CVE-2026-115819 \
+    CVE-2026-121757 CVE-2026-121758 CVE-2026-124024 CVE-2026-126765 \
+    CVE-2026-136270 CVE-2026-145112 CVE-2026-146837 CVE-2026-146838 CVE-2026-148716 \
+"
