@@ -159,6 +159,8 @@ def check_distro_identity() -> None:
         r'^DISTROOVERRIDES\s*=\s*"poky:cosmopod"\s*$', distro, re.MULTILINE
     ):
         fail("cosmopod.conf must preserve poky and cosmopod overrides")
+    if 'hostname:pn-base-files = "cosmopod"' not in distro.splitlines():
+        fail("unprovisioned images must start with the documented hostname")
 
 
 def check_vm_image_scoping() -> None:
@@ -726,6 +728,12 @@ def check_product_features() -> None:
 
     if "After=data.mount local-fs.target sshdgenkeys.service" not in persist_unit:
         fail("persistent setup must run after OpenSSH host-key generation")
+    firstboot_unit = (
+        ROOT / "meta-cosmopod/recipes-core/cosmopod-config/files/cosmopod-firstboot.service"
+    ).read_text(encoding="utf-8")
+    for unit in (persist_unit, firstboot_unit):
+        if not re.search(r"^Before=(?:\S+ )*avahi-daemon\.service(?: |$)", unit, re.MULTILINE):
+            fail("mDNS must start after hostname setup on both first and subsequent boots")
     if (
         "Before=cosmopod-persist.service" not in config_recipe
         or "sshdgenkeys.service.d" not in config_recipe

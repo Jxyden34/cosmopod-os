@@ -17,6 +17,7 @@ BOOT_CONFIGS = (
     Path("/boot/cosmopod.conf"),
 )
 STATE_DIR = Path("/data/cosmopod")
+HOSTNAME_FILE = Path("/etc/hostname")
 ALLOWED_KEYS = {
     "COSMOPOD_HOSTNAME",
     "SSH_PUBLIC_KEY",
@@ -100,8 +101,10 @@ def provision(config: dict[str, str]) -> None:
 
     STATE_DIR.mkdir(parents=True, exist_ok=True)
     (STATE_DIR / "hostname").write_text(hostname + "\n", encoding="utf-8")
-    Path("/etc/hostname").write_text(hostname + "\n", encoding="utf-8")
-    run("hostnamectl", "set-hostname", hostname, check=False)
+    HOSTNAME_FILE.write_text(hostname + "\n", encoding="utf-8")
+    # Apply the live name before Avahi starts, just as on subsequent boots.
+    # Writing /etc/hostname alone does not update the running kernel.
+    run("hostname", hostname)
 
     if ssh_key:
         ssh_dir = STATE_DIR / "home" / ".ssh"

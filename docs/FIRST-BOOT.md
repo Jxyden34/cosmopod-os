@@ -64,8 +64,17 @@ Get-Content $HOME\.ssh\cosmopod.pub
 Parser accepts only documented keys and never evaluates shell expressions.
 Standalone update downloads require HTTPS. No backend credentials are needed.
 
-Before powering the Pi on, check your public key with
-`ssh-keygen -lf $HOME\.ssh\cosmopod.pub`. The example's `...` is a placeholder.
+Before powering the Pi on, make sure you can unlock the matching **private**
+key on your laptop. In PowerShell, compare the two SHA256 fingerprints below.
+Only the public key belongs on the card. The example's `...` is a placeholder.
+
+```powershell
+ssh-keygen -lf $HOME\.ssh\cosmopod.pub
+ssh-keygen -y -f $HOME\.ssh\cosmopod | ssh-keygen -lf -
+```
+
+If the second command fails or the fingerprints differ, fix the key pair
+before first boot. A valid public key alone does not guarantee you can log in.
 If setup rejects the file, correct `cosmopod.conf` on the boot partition
 after a clean shutdown and boot again. Once provisioning completes,
 editing the boot partition does not replace the account's SSH keys.
@@ -91,6 +100,9 @@ headless backend when no display is connected. SSH requires your key:
 ssh -i ~/.ssh/cosmopod cosmopod@cosmopod.local
 ```
 
+If you set a custom hostname, use that name instead of `cosmopod.local`.
+Use a distinct hostname on each Pi sharing the same network. Older images
+may advertise the board name (for example, `raspberrypi4-64.local`).
 If mDNS is unavailable, find the address from router DHCP leases or the local
 Weston terminal with `ip address`.
 

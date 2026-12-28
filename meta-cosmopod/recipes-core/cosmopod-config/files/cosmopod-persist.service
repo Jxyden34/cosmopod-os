@@ -2,7 +2,7 @@
 Description=Prepare Cosmopod persistent state
 Wants=sshdgenkeys.service
 After=data.mount local-fs.target sshdgenkeys.service
-Before=NetworkManager.service sshd.service weston.service cosmopod-firstboot.service
+Before=NetworkManager.service sshd.service weston.service cosmopod-firstboot.service avahi-daemon.service
 
 [Service]
 Type=oneshot

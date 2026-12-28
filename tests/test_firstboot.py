@@ -46,6 +46,38 @@ class ConfigParserTests(unittest.TestCase):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 FIRSTBOOT.validate_hostname(value)
 
+    def test_hostname_is_live_and_persistent_before_network_setup(self) -> None:
+        for config, expected in (({}, "cosmopod"), ({"COSMOPOD_HOSTNAME": "Pod-02"}, "pod-02")):
+            with self.subTest(expected=expected), tempfile.TemporaryDirectory() as tmp:
+                state = Path(tmp) / "state"
+                static = Path(tmp) / "hostname"
+                with (
+                    patch.object(FIRSTBOOT, "STATE_DIR", state),
+                    patch.object(FIRSTBOOT, "HOSTNAME_FILE", static),
+                    patch.object(FIRSTBOOT, "run") as run,
+                ):
+                    FIRSTBOOT.provision(config)
+                self.assertEqual(static.read_text(), expected + "\n")
+                self.assertEqual((state / "hostname").read_text(), static.read_text())
+                self.assertEqual(run.call_args_list[0].args, ("hostname", expected))
+                self.assertNotIn("check", run.call_args_list[0].kwargs)
+
+    def test_failed_live_hostname_does_not_acknowledge_provisioning(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            boot = Path(tmp) / "cosmopod.conf"
+            boot.write_text("COSMOPOD_HOSTNAME=pod-02\n")
+            with (
+                patch.object(FIRSTBOOT, "BOOT_CONFIGS", (boot,)),
+                patch.object(FIRSTBOOT, "STATE_DIR", Path(tmp)),
+                patch.object(FIRSTBOOT, "HOSTNAME_FILE", Path(tmp) / "hostname-file"),
+                patch.object(FIRSTBOOT, "run", side_effect=subprocess.CalledProcessError(1, "hostname")),
+                patch("sys.stderr", io.StringIO()),
+            ):
+                self.assertEqual(FIRSTBOOT.main(), 1)
+            self.assertTrue(boot.exists())
+            self.assertFalse((Path(tmp) / "provisioned-v1").exists())
+            self.assertFalse((Path(tmp) / "cosmopod-provisioned.txt").exists())
+
     def test_standalone_provisioning_rejects_backend_configuration(self) -> None:
         for key in ("MENDER_SERVER_URL", "MENDER_TENANT_TOKEN", "ALLOW_INSECURE_MENDER"):
             with self.subTest(key=key), self.assertRaises(ValueError):
