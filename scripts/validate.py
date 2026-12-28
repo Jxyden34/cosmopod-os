@@ -284,9 +284,9 @@ def check_vm_image_scoping() -> None:
         ROOT / "meta-cosmopod/recipes-kernel/linux/linux-yocto_6.18.bbappend"
     ).read_text(encoding="utf-8")
     for kernel_update in (
-        'SRCREV_machine:genericx86-64 = "cbba43337e083c0ace9a6cf998850eb1d3f4a0b0"',
-        'SRCREV_meta:genericx86-64 = "5978c5f530b91cfb62213506ee6f157897432ba3"',
-        'LINUX_VERSION:genericx86-64 = "6.18.57"',
+        'SRCREV_machine:genericx86-64 = "ff53f64fb1121a108c81bb88d47300c9cc933f48"',
+        'SRCREV_meta:genericx86-64 = "b543d50d558c92a177e8c018d284711690a49d5a"',
+        'LINUX_VERSION:genericx86-64 = "6.18.67"',
     ):
         if kernel_update not in kernel_security:
             fail(f"VM kernel stable source pair is incomplete: {kernel_update}")
