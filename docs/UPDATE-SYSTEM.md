@@ -121,6 +121,31 @@ publication time to stay below the per-asset limit; decompress before checking
 the raw media digests. Unsigned intermediate Pi artifacts are included as build
 evidence, but the updater selects only the signed `.mender` file.
 
+## Offline Pi updater smoke test
+
+After building a Pi image, run this from the checkout on the x86-64 Linux
+builder as an unprivileged user. Use a glibc host with a merged `/usr`,
+Bubblewrap with user namespaces, OpenSSL and Python 3.10+. Point `cache` at
+the build cache containing Yocto's `tmp` directory. For Pi 5 substitute
+`raspberrypi5-poky-linux` for `raspberrypi4_64-poky-linux`.
+
+```sh
+cache=/path/to/cosmopod-os-cache
+python3 scripts/smoke-pi-update.py \
+  --rootfs "$cache/tmp/work/raspberrypi4_64-poky-linux/cosmopod-image/1.0/rootfs" \
+  --qemu "$cache/tmp/sysroots-components/x86_64/qemu-native/usr/bin/qemu-aarch64" \
+  --mender-artifact "$cache/tmp/work/x86_64-linux/mender-artifact-native/4.4.2/build/bin/mender-artifact" \
+  --work-dir "$cache"
+```
+
+The test runs the image's ARM updater under QEMU with its configuration,
+device type and single-file module. The module runs under the host shell.
+Temporary keys and a disposable marker file let it check unsigned, wrong-key,
+wrong-board and tampered artifact rejection, rollback and commit. The sandbox
+has no network or host disks attached. No release key is needed.
+This does not test GitHub discovery, production trust, root filesystem slot
+switching, reboot or persistence on hardware.
+
 ## Acceptance gates before 1.0.0
 
 - Fresh passing CVE evidence, clean immutable inputs, SPDX and licence evidence.
