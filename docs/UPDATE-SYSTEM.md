@@ -143,8 +143,24 @@ device type and single-file module. The module runs under the host shell.
 Temporary keys and a disposable marker file let it check unsigned, wrong-key,
 wrong-board and tampered artifact rejection, rollback and commit. The sandbox
 has no network or host disks attached. No release key is needed.
-This does not test GitHub discovery, production trust, root filesystem slot
-switching, reboot or persistence on hardware.
+
+To exercise the full OS payload instead, add both options below to the same
+command. Use a trusted unsigned build artifact and the SHA-256 of the
+**uncompressed active partition** (partition 2, not the entire SD image)
+from the corresponding factory build. Allow at least 4 GiB of scratch space.
+
+```sh
+  --rootfs-artifact /path/to/board-unsigned.mender \
+  --slot-sha256 "$partition2_sha256"
+```
+
+This signs a temporary copy, runs the image's `rootfs-image` module with
+regular files in place of the two partitions, compares the bytes written
+to slot B against the expected digest, then requests rollback before reboot.
+It checks the simulated boot selection and pending flag after each operation.
+The module uses its file-copy fallback; firmware commands and root device
+discovery are simulated. Neither mode proves GitHub discovery, production
+trust, physical flash writes, bootloader behavior, reboot or persistence.
 
 ## Acceptance gates before 1.0.0
 
