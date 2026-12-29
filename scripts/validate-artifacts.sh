@@ -564,6 +564,8 @@ validate_pi() {
         skip=$((start * 512)) count=$((sectors * 512)) status=none
     [[ $(stat -c %s "$rootfs") -eq $((sectors * 512)) ]]
     validate_pi_provisioning "$rootfs"
+    validate_pi_recovery "$rootfs" \
+        "$root/meta-cosmopod/recipes-core/cosmopod-pi-config/files/cosmopod-reconcile.service"
 
     artifact_tool=${MENDER_ARTIFACT:-$(find "$tmp_dir/work/x86_64-linux/mender-artifact-native" \
         -type f -executable \( -path '*/build/bin/mender-artifact' -o -path '*/usr/bin/mender-artifact' \) \

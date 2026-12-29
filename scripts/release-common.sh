@@ -78,6 +78,31 @@ validate_pi_boot() {
     fi
 }
 
+# Recovery must already work on the slot that a failed trial returns to.
+validate_pi_recovery() {
+    local image=$1 expected=$2 tool info
+    local unit=cosmopod-reconcile.service
+    local path=/usr/lib/systemd/system/$unit
+    local wants=/etc/systemd/system/multi-user.target.wants/$unit
+    LC_ALL=C debugfs -R "cat $path" "$image" 2>/dev/null | cmp - "$expected" || {
+        echo "Missing or changed Pi recovery service" >&2
+        return 1
+    }
+    LC_ALL=C debugfs -R "stat $wants" "$image" 2>/dev/null |
+        grep -Fx "Fast link dest: \"$path\"" >/dev/null || {
+        echo "Pi recovery service is not enabled" >&2
+        return 1
+    }
+    for tool in cosmopod-update mender-update mdb_dump fw_printenv findmnt; do
+        info=$(LC_ALL=C debugfs -R "stat /usr/bin/$tool" "$image" 2>/dev/null) || return 1
+        if ! grep -Eq 'Type: regular +Mode: +0755 ' <<<"$info" ||
+           ! grep -Eq '^User: +0 .* Size: +[1-9][0-9]*$' <<<"$info"; then
+            echo "Missing or invalid Pi recovery executable: $tool" >&2
+            return 1
+        fi
+    done
+}
+
 # Check the actual commit hook before signing and again before publishing.
 validate_pi_health_script() {
     local artifact=$1 health=ArtifactCommit_Enter_50_cosmopod-health

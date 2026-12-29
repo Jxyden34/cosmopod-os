@@ -43,6 +43,49 @@ class PiReleaseTests(unittest.TestCase):
                 self.assertIn("Unexpected or ambiguous", result.stderr)
 
 
+@unittest.skipUnless(all(shutil.which(tool) for tool in ("bash", "mkfs.ext4", "debugfs")),
+                     "requires Bash and e2fsprogs")
+class PiRecoveryTests(unittest.TestCase):
+    def test_recovery_needs_matching_enabled_unit_and_executables(self):
+        unit = "cosmopod-reconcile.service"
+        expected = ROOT / "meta-cosmopod/recipes-core/cosmopod-pi-config/files" / unit
+        with tempfile.TemporaryDirectory() as scratch:
+            image = Path(scratch) / "rootfs.img"
+            subprocess.run(["mkfs.ext4", "-q", "-F", str(image), "16M"], check=True, capture_output=True)
+
+            def edit(command):
+                subprocess.run(["debugfs", "-w", "-R", command, str(image)],
+                               check=True, cwd=expected.parent, capture_output=True)
+
+            def validate(error=None):
+                result = subprocess.run(
+                    ["bash", "-euo", "pipefail", "-c",
+                     'source scripts/release-common.sh; validate_pi_recovery "$@"',
+                     "validator", str(image), str(expected)],
+                    cwd=ROOT, capture_output=True, text=True)
+                self.assertEqual(result.returncode, 1 if error else 0, result.stderr)
+                if error:
+                    self.assertIn(error, result.stderr)
+
+            for directory in ("/usr", "/usr/bin", "/usr/lib", "/usr/lib/systemd", "/usr/lib/systemd/system",
+                              "/etc", "/etc/systemd", "/etc/systemd/system",
+                              "/etc/systemd/system/multi-user.target.wants"):
+                edit(f"mkdir {directory}")
+            validate("Missing or changed")
+            path = "/usr/lib/systemd/system/" + unit
+            edit(f"write {unit} {path}")
+            validate("not enabled")
+            edit(f"symlink /etc/systemd/system/multi-user.target.wants/{unit} {path}")
+            for tool in ("cosmopod-update", "mender-update", "mdb_dump", "fw_printenv", "findmnt"):
+                validate("invalid Pi recovery executable: " + tool)
+                edit(f"write {unit} /usr/bin/{tool}")
+                edit(f"set_inode_field /usr/bin/{tool} uid 0")
+                edit(f"set_inode_field /usr/bin/{tool} mode 0100755")
+            validate()
+            edit("set_inode_field /usr/bin/mdb_dump mode 0100644")
+            validate("invalid Pi recovery executable: mdb_dump")
+
+
 @unittest.skipUnless(
     os.name == "posix" and all(shutil.which(tool) for tool in
                               ("bash", "sfdisk", "partx", "mformat", "mcopy", "mdir", "mtype")),
