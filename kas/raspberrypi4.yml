@@ -10,4 +10,6 @@ local_conf_header:
   cosmopod-rpi4: |
     INHERIT += "mender-full"
     MENDER_DEVICE_TYPE = "cosmopod-rpi4-64"
+    # The Pi 4 U-Boot memory map splits the low CMA range; 512 MiB fails.
+    VC4DTBO = "vc4-kms-v3d,cma-256"
     IMAGE_INSTALL:append:pn-cosmopod-image = " kernel-devicetree cosmopod-pi-config"

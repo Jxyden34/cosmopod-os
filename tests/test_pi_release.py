@@ -60,7 +60,8 @@ class PiBootTests(unittest.TestCase):
         self.fat = f"{self.image}@@1048576"
         subprocess.run(["mformat", "-i", self.fat, "-T", "16384", "::"], check=True)
         self.template = ROOT / "meta-cosmopod/recipes-core/cosmopod-config/files/cosmopod.conf.example"
-        for name in ("config.txt", "cmdline.txt", "boot.scr"):
+        self.put("config.txt", b"dtoverlay=vc4-kms-v3d,cma-256\r\n")
+        for name in ("cmdline.txt", "boot.scr"):
             self.put(name)
 
     def put(self, name, contents=b"test"):
@@ -92,7 +93,18 @@ class PiBootTests(unittest.TestCase):
         self.put("COSMOPOD.CONF")
         self.validate("pi4", "live provisioning file")
 
+    def test_pi4_requires_one_bounded_graphics_reservation(self):
+        self.put("cosmopod.conf.example", self.template.read_bytes())
+        for name in ("kernel8.img", "bcm2711-rpi-4-b.dtb", "start4.elf", "fixup4.dat"):
+            self.put(name)
+        for config in (b"dtoverlay=vc4-kms-v3d", b"#dtoverlay=vc4-kms-v3d,cma-256",
+                       b"dtoverlay=vc4-kms-v3d,cma-256\ndtoverlay=vc4-kms-v3d,cma-512"):
+            with self.subTest(config=config):
+                self.put("config.txt", config)
+                self.validate("pi4", "cma-256")
+
     def test_board_specific_files_must_be_present_and_nonempty(self):
+        self.put("config.txt", b"dtoverlay=vc4-kms-v3d\n")
         self.put("cosmopod.conf.example", self.template.read_bytes())
         self.put("kernel_2712.img")
         self.validate("pi5", "bcm2712-rpi-5-b.dtb")

@@ -67,6 +67,15 @@ validate_pi_boot() {
             return 1
         fi
     done
+    if [[ "$target" == pi4 ]]; then
+        local overlays
+        overlays=$(mtype -i "$fat" ::/config.txt | tr -d '\r' |
+            awk '/^[[:space:]]*dtoverlay[[:space:]]*=[[:space:]]*vc4-/ {print}') || return 1
+        if [[ "$overlays" != "dtoverlay=vc4-kms-v3d,cma-256" ]]; then
+            echo "Expected a single Pi 4 VC4 overlay with cma-256 in config.txt" >&2
+            return 1
+        fi
+    fi
 }
 
 # Check the actual commit hook before signing and again before publishing.
