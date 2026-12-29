@@ -224,8 +224,19 @@ regular files in place of the two partitions, compares the bytes written
 to slot B against the expected digest, then requests rollback before reboot.
 It checks the simulated boot selection and pending flag after each operation.
 The module uses its file-copy fallback; firmware commands and root device
-discovery are simulated. Neither mode proves GitHub discovery, production
-trust, physical flash writes, bootloader behavior, reboot or persistence.
+discovery are simulated.
+
+To include the checkout's channel-aware CLI in the full payload test, also
+pass `--from-version 1.0.0-rc.1` (or another older installed version). Use
+Python 3.11+ at `/bin/python3`, allow 5 GiB scratch, and keep the original
+`Cosmopod-OS-VERSION-BOARD-unsigned.mender` filename. This mode runs the
+CLI as namespace root only; start the test as an unprivileged user. It uses
+a local release listing, a disposable signed checksum index and the real ARM
+Mender client. It checks the channel choice, the pending journal after the
+write, and cleanup after pre-reboot rollback. The installed version is a
+fixture, not a booted older image. These tests do not prove live GitHub
+downloads, production trust, physical flash writes, firmware behavior,
+reboot or persistence.
 
 ## Acceptance gates before 1.0.0
 

@@ -11,11 +11,11 @@ jobs:
   source:
     runs-on: ubuntu-24.04
     steps:
-      - name: Install tools for unprivileged Pi boot image tests
+      - name: Install tools for unprivileged Pi boot and recovery image tests
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends fdisk mtools
-          for tool in sfdisk partx mformat mcopy mdir mtype; do
+          sudo apt-get install -y --no-install-recommends fdisk mtools e2fsprogs
+          for tool in sfdisk partx mformat mcopy mdir mtype mkfs.ext4 debugfs; do
             command -v "$tool"
           done
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
