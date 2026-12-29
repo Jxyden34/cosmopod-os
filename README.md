@@ -10,8 +10,10 @@ not treated as universal hardware media.
 
 ## Where we are — 29 December 2026
 
-**Development source: 1.0.0-rc.3. Last complete image set: 1.0.0-rc.2.
-No stable release yet.** RC3 is the next build target, not a tested image.
+**Development source: 1.0.0-rc.4. Last complete image set: 1.0.0-rc.2.
+No stable release yet.** RC3 is in build validation. RC4 source adds
+[opt-in RC and beta updates](docs/UPDATE-SYSTEM.md#choosing-an-update-channel);
+the default stays stable.
 
 | Target | Verified so far | Still to verify or fix |
 |---|---|---|

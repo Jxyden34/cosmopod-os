@@ -27,15 +27,20 @@ UNITS = Path("/etc/systemd/system")
 DEVICES = {"cosmopod-rpi4-64": "pi4", "cosmopod-rpi5": "pi5"}
 
 
-def version_tuple(value, *, installed=False):
-    # Only the installed image can be an RC. Update targets remain stable-only.
-    base, sep, candidate = value.partition("-rc.")
-    if sep and (not installed or not re.fullmatch(r"[1-9][0-9]*", candidate)):
-        raise ValueError("Invalid or unsupported release candidate")
-    value = base
-    if not re.fullmatch(r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)", value):
-        raise ValueError("Expected a stable version such as 1.0.0")
-    return (*map(int, value.split(".")), not sep, int(candidate or 0))
+CHANNELS = {"stable": 2, "rc": 1, "beta": 0}
+RELEASES = f"https://api.github.com/repos/{REPOSITORY}/releases"
+
+
+def version_tuple(value, *, channel="stable"):
+    # Compare the numeric base first, then beta.N < rc.N < final.
+    match = re.fullmatch(
+        r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-(beta|rc)\.([1-9][0-9]*))?", value)
+    if not match or len(value) > 64:
+        raise ValueError("Expected a version such as 1.0.0, 1.0.0-rc.2 or 1.0.0-beta.1")
+    stage = CHANNELS[match[4] or "stable"]
+    if stage < CHANNELS[channel]:
+        raise ValueError(f"{value} is not allowed on the {channel} channel")
+    return (int(match[1]), int(match[2]), int(match[3]), stage, int(match[5] or 0))
 
 
 def device_board():
@@ -55,7 +60,7 @@ def installed_version():
     if values.get("ID", "").strip('"') != "cosmopod":
         raise ValueError("This is not a Cosmopod OS image")
     value = values["VERSION_ID"].strip('"').removesuffix("-dev")
-    version_tuple(value, installed=True)
+    version_tuple(value, channel="beta")
     return value
 
 
@@ -63,25 +68,81 @@ def run(*args):
     subprocess.run(args, check=True)
 
 
+class NoRelease(ValueError):
+    pass
+
+
+class HttpNotFound(ValueError):
+    pass
+
+
 def download(url, destination, limit):
     # No bearer tokens or user-controlled URLs; redirects must also use TLS.
-    run("curl", "--disable", "--fail", "--silent", "--show-error", "--location", "--max-redirs", "5",
+    response = subprocess.run([
+        "curl", "--disable", "--fail", "--silent", "--show-error", "--location", "--max-redirs", "5",
         "--proto", "=https", "--proto-redir", "=https", "--connect-timeout", "15",
         "--max-time", "1800", "--max-filesize", str(limit),
-        "--output", str(destination), url)
+        "--write-out", "%{http_code}", "--output", str(destination), url,
+    ], capture_output=True, text=True)
+    if response.returncode == 22 and response.stdout == "404":
+        raise HttpNotFound(f"HTTP 404: {url}")
+    if response.returncode or response.stdout != "200":
+        raise ValueError(f"Download failed (curl {response.returncode}, HTTP {response.stdout}): {url}")
     if not 0 < destination.stat().st_size <= limit:
         raise ValueError("Download is empty or exceeds the size limit")
 
 
-def release_version(requested=None):
-    if requested:
-        version_tuple(requested)
+def preview_version(metadata, channel):
+    # GitHub's latest endpoint excludes prereleases. Never assume API ordering
+    # or use release-supplied URLs for payloads.
+    best = None
+    for page in range(1, 11):
+        download(f"{RELEASES}?per_page=20&page={page}", metadata, 4194304)
+        entries = json.loads(metadata.read_text())
+        if not isinstance(entries, list) or len(entries) > 20:
+            raise ValueError("Invalid GitHub release index")
+        for item in entries:
+            if not isinstance(item, dict) or not isinstance(item.get("tag_name"), str):
+                raise ValueError("Invalid GitHub release entry")
+            tag = item["tag_name"]
+            if item.get("draft") is not False or not tag.startswith("v"):
+                continue
+            try:
+                rank = version_tuple(tag[1:], channel=channel)
+            except ValueError:
+                continue
+            if item.get("prerelease") is not ("-" in tag):
+                continue
+            if best is None or rank > best[0]:
+                best = (rank, tag[1:])
+        if len(entries) < 20:
+            if best is None:
+                raise NoRelease(f"No eligible release published on the {channel} channel yet.")
+            return best[1]
+    raise ValueError("Release index too large; specify an exact --version")
+
+
+def release_version(requested=None, *, channel="stable"):
+    if requested is not None:
+        version_tuple(requested, channel=channel)
         return requested
     with tempfile.TemporaryDirectory(prefix="cosmopod-release-") as directory:
         metadata = Path(directory) / "release.json"
-        download(f"https://api.github.com/repos/{REPOSITORY}/releases/latest", metadata, 1048576)
+        if channel != "stable":
+            return preview_version(metadata, channel)
+        try:
+            download(f"{RELEASES}/latest", metadata, 1048576)
+        except HttpNotFound:
+            # A 404 can also mean an inaccessible repo. Confirm via the public index.
+            download(f"{RELEASES}?per_page=100", metadata, 4194304)
+            entries = json.loads(metadata.read_text())
+            if isinstance(entries, list) and len(entries) < 100 and all(
+                isinstance(item, dict) and item.get("prerelease") is True for item in entries
+            ):
+                raise NoRelease("No stable release published yet.") from None
+            raise ValueError("Could not confirm latest stable release from GitHub") from None
         release = json.loads(metadata.read_text())
-    if release.get("draft") is not False or release.get("prerelease") is not False:
+    if not isinstance(release, dict) or release.get("draft") is not False or release.get("prerelease") is not False:
         raise ValueError("Latest release is not a published stable release")
     tag = release.get("tag_name", "")
     if not isinstance(tag, str) or not tag.startswith("v"):
@@ -132,8 +193,8 @@ def save_pending(record):
             temporary.unlink(missing_ok=True)
 
 
-def install_release(version, board):
-    if version_tuple(version) <= version_tuple(installed_version(), installed=True):
+def install_release(version, board, *, channel="stable"):
+    if version_tuple(version, channel=channel) <= version_tuple(installed_version(), channel="beta"):
         raise ValueError("Refusing a same-version update or downgrade")
     if (STATE / "update.json").exists():
         raise ValueError("An update is already pending; inspect status before recovery")
@@ -226,7 +287,7 @@ def reconcile(board):
             raise ValueError("Not a pending rootfs trial")
         target = trial["ArtifactName"]
         match = re.fullmatch(r"cosmopod-os-(.+)-" + board, target)
-        if not match or version_tuple(match[1], installed=True) <= version_tuple(current, installed=True):
+        if not match or version_tuple(match[1], channel="beta") <= version_tuple(current, channel="beta"):
             raise ValueError("Unexpected trial identity")
         if record is not None and record.get("version") != match[1]:
             raise ValueError("Trial and wrapper versions disagree")
@@ -267,17 +328,27 @@ def finish_update(action, board):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("check", "install", "status", "commit", "rollback", "reconcile"))
-    parser.add_argument("--version", help="explicit stable version; otherwise use the latest public release")
+    parser.add_argument("--channel", choices=CHANNELS, help="opt in for this command: stable (default), rc or beta")
+    parser.add_argument("--version", help="explicit version permitted on the selected channel")
     args = parser.parse_args(argv)
-    if args.version and args.action not in ("check", "install"):
-        parser.error("--version is only valid for check/install")
+    if (args.version is not None or args.channel) and args.action not in ("check", "install"):
+        parser.error("--version and --channel are only valid for check/install")
+    channel = args.channel or "stable"
     try:
         board = device_board()
         if args.action == "check":
-            version = release_version(args.version)
             current = installed_version()
-            print(f"Board: {board}; installed: {current}; release: {version}")
-            print("Update available." if version_tuple(version) > version_tuple(current, installed=True) else "No newer stable release.")
+            try:
+                version = release_version(args.version, channel=channel)
+            except NoRelease as error:
+                print(f"Board: {board}; installed: {current}. {error}")
+                return 0
+            print(f"Board: {board}; installed: {current}; channel: {channel}; release: {version}")
+            newer = version_tuple(version, channel=channel) > version_tuple(current, channel="beta")
+            if args.version is not None:
+                print("Newer version; availability not checked." if newer else "Not a newer version.")
+            else:
+                print("Update available." if newer else "No newer release on this channel.")
             return 0
         if args.action == "status":
             print(f"Board: {board}; installed: {installed_version()}")
@@ -298,7 +369,7 @@ def main(argv=None):
         with os.fdopen(descriptor, "w") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             if args.action == "install":
-                install_release(release_version(args.version), board)
+                install_release(release_version(args.version, channel=channel), board, channel=channel)
             elif args.action == "reconcile":
                 reconcile(board)
             else:

@@ -101,7 +101,7 @@ def main():
     parser.add_argument("--work-dir", required=True, type=Path)
     args = parser.parse_args()
     image = args.image.resolve(strict=True)
-    match = re.fullmatch(r"Cosmopod-OS-([0-9]+\.[0-9]+\.[0-9]+(?:-rc\.[1-9][0-9]*)?)-vm-x86_64\.qcow2", image.name)
+    match = re.fullmatch(r"Cosmopod-OS-([0-9]+\.[0-9]+\.[0-9]+(?:-(?:beta|rc)\.[1-9][0-9]*)?)-vm-x86_64\.qcow2", image.name)
     if not match or not image.is_file() or digest(image) != args.sha256:
         parser.error("expected an intact, versioned Cosmopod QCOW2 image")
     info = json.loads(output("qemu-img", "info", "--output=json", "-f", "qcow2", image))

@@ -23,7 +23,37 @@ cosmopod-update status
 sudo cosmopod-update commit
 ```
 
-`check` reads the latest non-draft, non-prerelease `vVERSION` GitHub release.
+### Choosing an update channel
+
+Stable is the default on every invocation, even on a Pi running a preview.
+From RC4 source onward, opt in separately for each check and install:
+
+| Option | Eligible releases |
+|---|---|
+| `--channel stable` or omitted | Stable only |
+| `--channel rc` | Stable and release candidates |
+| `--channel beta` | Stable, release candidates and betas |
+
+```sh
+cosmopod-update check --channel rc
+sudo cosmopod-update install --channel rc
+# Or, on a beta test device:
+cosmopod-update check --channel beta
+sudo cosmopod-update install --channel beta
+```
+
+Choose one pair, then follow the same reboot, inspection and commit steps above.
+To pin what you checked, add e.g. `--version 1.1.0-rc.2` to the RC install.
+An explicit version on `check` only compares versions, not download availability.
+Preview discovery compares published GitHub tags numerically, not by upload date:
+`1.0.0-beta.10 < 1.0.0-rc.1 < 1.0.0-rc.2 < 1.0.0`. Drafts and mislabeled
+tags are skipped. If discovery reaches 200 entries it requires an exact version.
+No eligible releases is normal before publication; an inaccessible index is an
+error. Neither channel changes the verifier, signature requirements or the
+shared boot partition. Older factory updaters need the channel-aware updater
+before they can use these options.
+
+Default `check` reads the latest non-draft, non-prerelease `vVERSION` GitHub release.
 `install --version 1.0.1` selects an explicit stable version. Both select Pi 4
 or Pi 5 from the Mender device type; VM images are explicitly rejected.
 Installation rejects the current version, downgrades, and another pending

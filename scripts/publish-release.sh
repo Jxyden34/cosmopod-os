@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-[[ $# == 1 && $1 =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-rc\.[1-9][0-9]*)?$ ]] || {
+[[ $# == 1 && $1 =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-(beta|rc)\.[1-9][0-9]*)?$ ]] || {
     echo 'Usage: scripts/publish-release.sh VERSION' >&2
     exit 2
 }
 version=$1
 release_flags=()
-if [[ "$version" == *-rc.* ]]; then
+if [[ "$version" == *-* ]]; then
     release_flags+=(--prerelease --latest=false)
 fi
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
