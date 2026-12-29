@@ -15,7 +15,7 @@ No stable release yet.** RC3 is the next build target, not a tested image.
 
 | Target | Verified so far | Still to verify or fix |
 |---|---|---|
-| Raspberry Pi 4 | Headless Wi-Fi and SSH, Wayland, signed local RC2 trial, explicit rollback and U-Boot fallback to RC1. The recovery patch cleared Mender's stale transaction on hardware. | Permanent commit, graphics memory reservation, power-loss and repeat-cycle testing |
+| Raspberry Pi 4 | [Signed RC2 update, rollback, automatic cleanup and permanent commit](docs/UPDATE-SYSTEM.md#pi-4-hardware-checkpoint). RC2 survived a normal reboot with Wi-Fi, SSH, home data and Wayland intact. | Verify the RC3 factory graphics setting on hardware; power-loss and repeat-cycle testing |
 | Raspberry Pi 5 | RC2 factory image and update built; filesystem and isolated updater checks passed | Physical board tests, including boot and recovery |
 | x86-64 VM | RC2 ISO and QCOW2 booted; SSH and persistence checked | Release security checks and final media qualification |
 

@@ -89,6 +89,28 @@ Changes there require newly flashed factory media until a separately qualified
 boot-component update strategy exists. Do not distribute incompatible rootfs
 and boot firmware combinations.
 
+## Pi 4 hardware checkpoint
+
+29 December 2026, Pi 4 Model B, headless over Wi-Fi. This was a local
+standalone Mender test with a temporary verification key, not a production
+channel update. The stable-only wrapper was not used to install a prerelease.
+
+1. From RC1 on slot A, boot a signed RC2 trial on B. A deliberately failing
+   test service requested a reboot before commit. U-Boot returned to A after
+   the boot count exceeded its limit. The recovery service on A cleared the
+   pending transaction without a manual rollback.
+2. Reinstall the same RC2 image. Its inactive partition matched the expected
+   SHA-256. On B, the embedded health hook required 120 continuous healthy
+   seconds before Mender accepted the commit.
+3. Reboot normally. The running root and committed artifact still agreed on
+   RC2 on B, the trial flag was clear and no transaction remained. Home files,
+   Wi-Fi, SSH identity and access, the watchdog and Wayland all survived.
+
+The recovery service was a live patch on A and was added to B **after** the
+commit test. The original RC1 and RC2 images do not ship it. This test did
+not cut power or test a watchdog reset. The Pi 4 graphics reservation change
+also needs a new factory image; a rootfs-only update cannot test it.
+
 ## Build, sign, and publish
 
 All Cosmopod builds run on Blackwall under `/mnt/nvmestorage` for this project.
