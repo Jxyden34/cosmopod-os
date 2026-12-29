@@ -5,6 +5,8 @@ LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/MIT;md5=0835ade698e0bcf8506ecda
 
 SRC_URI = "file://60-cosmopod-watchdog.conf file://cosmopod-reconcile.service"
 
+S = "${UNPACKDIR}"
+
 inherit systemd
 SYSTEMD_SERVICE:${PN} = "cosmopod-reconcile.service"
 SYSTEMD_AUTO_ENABLE = "enable"

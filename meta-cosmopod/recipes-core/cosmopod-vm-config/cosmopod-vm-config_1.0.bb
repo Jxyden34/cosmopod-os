@@ -15,6 +15,8 @@ SRC_URI = " \
     file://cosmopod-vm-smoke.service \
 "
 
+S = "${UNPACKDIR}"
+
 inherit systemd
 
 SYSTEMD_SERVICE:${PN} = "cosmopod-seatd.service cosmopod-vm-data.service cosmopod-vm-smoke.service"

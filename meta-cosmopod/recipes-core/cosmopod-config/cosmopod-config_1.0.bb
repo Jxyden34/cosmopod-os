@@ -17,6 +17,8 @@ SRC_URI = " \
     file://cosmopod-update.py \
 "
 
+S = "${UNPACKDIR}"
+
 inherit systemd mender-state-scripts
 
 SYSTEMD_SERVICE:${PN} = "cosmopod-persist.service cosmopod-firstboot.service"
