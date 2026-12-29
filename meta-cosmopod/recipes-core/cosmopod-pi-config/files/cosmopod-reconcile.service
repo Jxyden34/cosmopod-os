@@ -1,0 +1,15 @@
+[Unit]
+Description=Reconcile confirmed Cosmopod bootloader fallback
+RequiresMountsFor=/data
+After=cosmopod-persist.service
+ConditionPathExists=/usr/share/cosmopod/pi-hardware
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/cosmopod-update reconcile
+TimeoutStartSec=5min
+UMask=0077
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

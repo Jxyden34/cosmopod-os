@@ -228,6 +228,91 @@ class StandaloneUpdateTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "size limit"):
                 UPDATER.download("https://github.com/example", destination, 1)
 
+    def fallback_fixture(self, wrapper=True):
+        self.orig = self.base / "orig-part"
+        self.orig.write_text("orig_part_num=2\norig_part_num_hex=2\n")
+        self.trial = dict(Version=2, PayloadTypes=["rootfs-image"], Failed=False, RolledBack=False,
+                          ArtifactName="cosmopod-os-0.74.0-pi4", InState="Before_ArtifactCommit_Enter")
+        self.store = {b"artifact-name": b"cosmopod-os-0.73.0-pi4"}
+        self.env = dict(mender_boot_part="2", mender_boot_part_hex="2", mender_saveenv_canary="1",
+                        upgrade_available="0", bootlimit="1", bootcount="2")
+        self.root = "/dev/mmcblk0p2"
+
+        def output(cmd, **kwargs):
+            if cmd[0] == "fw_printenv":
+                return "\n".join(f"{k}={v}" for k, v in self.env.items())
+            if cmd[0] == "findmnt":
+                return self.root
+            self.assertEqual(cmd[0], "mdb_dump")
+            store = self.store.copy()
+            if self.trial is not None:
+                store[b"standalone-state"] = json.dumps(self.trial).encode()
+            rows = "".join(f" {k.hex()}\n {v.hex()}\n" for k, v in store.items())
+            return f"format=bytevalue\nHEADER=END\n{rows}DATA=END\n"
+
+        def rollback(*args):
+            self.assertEqual(args, (UPDATER.MENDER, "rollback"))
+            self.calls.append(args)
+            self.trial = None
+            self.orig.unlink()
+
+        for p in (mock.patch.object(UPDATER, "ORIGINAL", self.orig),
+                  mock.patch.object(UPDATER, "run", side_effect=rollback),
+                  mock.patch.object(UPDATER.subprocess, "check_output", side_effect=output),
+                  mock.patch.object(UPDATER.os, "sync")):
+            p.start()
+            self.addCleanup(p.stop)
+        self.journal = self.state / "update.json"
+        if wrapper:
+            UPDATER.save_pending(dict(version="0.74.0", board="pi4", boot_id="old", state="awaiting-reboot"))
+
+    def test_fallback_cleanup_is_idempotent(self):
+        self.fallback_fixture()
+        UPDATER.reconcile("pi4")
+        UPDATER.reconcile("pi4")
+        self.assertEqual(len(self.calls), 1)
+        self.assertFalse(self.journal.exists())
+
+    def test_direct_mender_fallback_without_wrapper(self):
+        self.fallback_fixture(wrapper=False)
+        UPDATER.reconcile("pi4")
+        self.assertEqual(len(self.calls), 1)
+
+    def test_ordinary_and_trial_boot_leave_pending_untouched(self):
+        self.fallback_fixture()
+        for flag, count in (("1", "1"), ("1", "2"), ("0", "1")):
+            self.env.update(upgrade_available=flag, bootcount=count)
+            UPDATER.reconcile("pi4")
+        self.assertEqual(self.calls, [])
+        self.assertTrue(self.journal.exists())
+
+    def test_inconsistent_fallback_evidence_blocks_mutations(self):
+        self.fallback_fixture()
+        for field, value in (("InState", "ArtifactInstall_Enter"), ("Failed", True),
+                             ("ArtifactName", "cosmopod-os-0.74.0-pi5"), ("Version", 3),
+                             ("ArtifactName", "cosmopod-os-0.75.0-pi4"), ("PayloadTypes", ["single-file"])):
+            with mock.patch.dict(self.trial, {field: value}), self.assertRaises(ValueError):
+                UPDATER.reconcile("pi4")
+        self.root = "/dev/mmcblk0p3"
+        with self.assertRaises(ValueError):
+            UPDATER.reconcile("pi4")
+        self.root = "/dev/mmcblk0p2"
+        self.orig.write_text("orig_part_num=3\norig_part_num_hex=3\n")
+        with self.assertRaises(ValueError):
+            UPDATER.reconcile("pi4")
+        self.assertEqual(self.calls, [])
+        self.assertTrue(self.journal.exists())
+
+    def test_recovery_retries_only_after_proven_fallback(self):
+        self.fallback_fixture()
+        with mock.patch.object(UPDATER, "run", side_effect=OSError), self.assertRaises(OSError):
+            UPDATER.reconcile("pi4")
+        self.assertEqual(json.loads(self.journal.read_text())["state"], "recovering")
+        self.trial = None
+        UPDATER.reconcile("pi4")
+        self.assertFalse(self.journal.exists())
+        self.assertEqual(self.calls, [])
+
     def test_publisher_rejects_unsafe_versions_without_running_gh(self):
         for version in ("../evil", "v1.0.0", "1.0.0-dev", "01.2.3", "1.0.0-rc.0", "1.0.0-rc.01"):
             result = subprocess.run(["bash", str(ROOT / "scripts/publish-release.sh"), version],

@@ -62,13 +62,26 @@ Mender's own transaction state remains authoritative; the journal is not a
 replacement for it. A successfully committed or explicitly rolled-back update
 removes the journal.
 
-After automatic bootloader rollback, the old OS version will not match the
-pending version and the wrapper refuses to commit. If Mender reports that no
-update is in progress, inspect `mender-update show-artifact`, the current
-rootfs mount, OS version, and logs before an administrator removes the stale
-wrapper journal. Never clear Mender's database or rewrite boot variables just
-to bypass a failed check. Factory reflashing remains the last-resort recovery
-path; back up persistent data first.
+After U-Boot falls back, the original Pi slot must already contain
+`cosmopod-reconcile.service` to clean up automatically. A new image cannot
+retrofit that service into the slot it replaced. This service does not reboot,
+accept updates, or decide whether the trial is healthy.
+
+On boot, `cosmopod-update reconcile` takes the installer lock. It acts only
+when the trial flag is clear, the boot count exceeded the limit, the running
+root and firmware agree on the original slot, and the committed artifact
+matches the running OS. It reads the Mender 5.2 standalone record (v2) via
+`mdb_dump` and requires a newer, same-board rootfs trial waiting for commit.
+If a wrapper journal exists it must also match. Direct Mender trials may
+have no wrapper journal. The service calls Mender's rollback command to
+finish cleanup, verifies the result, and only then removes the wrapper record.
+An interrupted cleanup can resume from the recorded `recovering` state.
+
+If evidence conflicts, check `systemctl status cosmopod-reconcile`, the
+boot environment, `findmnt /`, `mender-update show-artifact`, and the journal
+before intervening. Never clear Mender's database or rewrite boot variables
+to bypass a failed check. An interrupted install is not a proven fallback.
+Back up persistent data before any factory reflash.
 
 An ordinary rootfs artifact does not safely replace shared Raspberry Pi boot
 firmware, kernel/DTB files on the FAT partition, or the entire disk layout.

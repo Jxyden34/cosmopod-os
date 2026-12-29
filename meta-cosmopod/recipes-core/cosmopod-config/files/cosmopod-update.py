@@ -22,6 +22,7 @@ BOOT_ID = Path("/proc/sys/kernel/random/boot_id")
 MENDER = "/usr/bin/mender-update"
 CONFIG = Path("/etc/mender/mender.conf")
 PERSISTENT_CONFIG = Path("/data/mender/mender.conf")
+ORIGINAL = Path("/data/mender/modules/v3/payloads/0000/tree/tmp/orig-part")
 UNITS = Path("/etc/systemd/system")
 DEVICES = {"cosmopod-rpi4-64": "pi4", "cosmopod-rpi5": "pi5"}
 
@@ -167,6 +168,86 @@ def install_release(version, board):
     print("If the new system is unhealthy, do not commit; use rollback and reboot.")
 
 
+def read_store():
+    # lmdb's default bytevalue format avoids escaping issues with printable dumps.
+    # Never edit the store: only Mender is allowed to complete the transaction.
+    lines = subprocess.check_output(
+        ["mdb_dump", "-n", "/data/mender/mender-store"], text=True).splitlines()
+    if "format=bytevalue" not in lines or not lines or lines[-1] != "DATA=END":
+        raise ValueError("Unsupported Mender store format")
+    rows = lines[lines.index("HEADER=END") + 1:-1]
+    if len(rows) % 2:
+        raise ValueError("Incomplete Mender store")
+    return {bytes.fromhex(key): bytes.fromhex(value) for key, value in zip(rows[::2], rows[1::2])}
+
+
+def boot_slot():
+    names = ("upgrade_available", "bootcount", "bootlimit", "mender_boot_part",
+             "mender_boot_part_hex", "mender_saveenv_canary")
+    env = dict(line.split("=", 1) for line in subprocess.check_output(
+        ["fw_printenv", *names], text=True).splitlines())
+    if env["upgrade_available"] == "1":
+        return None  # Normal trial boot: never decide its outcome.
+    if env["upgrade_available"] != "0" or env["mender_saveenv_canary"] != "1":
+        raise ValueError("Unexpected bootloader state")
+    if not 0 < int(env["bootlimit"]) < int(env["bootcount"]):
+        return None
+    slot = env["mender_boot_part"]
+    root = subprocess.check_output(["findmnt", "-n", "-o", "SOURCE", "-M", "/"], text=True).strip()
+    if slot not in ("2", "3") or env["mender_boot_part_hex"] != slot or root != "/dev/mmcblk0p" + slot:
+        raise ValueError("Bootloader and running root disagree")
+    return slot
+
+
+def reconcile(board):
+    """Close a pending rootfs trial only after proven U-Boot fallback."""
+    journal = STATE / "update.json"
+    if not ORIGINAL.is_file() and not journal.exists():
+        return
+    slot = boot_slot()
+    if slot is None:
+        return
+    current = installed_version()
+    identity = f"cosmopod-os-{current}-{board}"
+    store = read_store()
+    if store.get(b"artifact-name") != identity.encode():
+        raise ValueError("Running OS does not match the committed artifact")
+    record = json.loads(journal.read_text()) if journal.exists() else None
+    if journal.exists() and (
+            not isinstance(record, dict) or record.get("board") != board
+            or record.get("state") not in ("awaiting-reboot", "recovering")
+            or not record.get("boot_id") or record["boot_id"] == BOOT_ID.read_text().strip()):
+        raise ValueError("Unconfirmed wrapper transaction")
+    if b"standalone-state" in store:
+        trial = json.loads(store[b"standalone-state"])
+        if (not isinstance(trial, dict) or trial["Version"] != 2 or trial["PayloadTypes"] != ["rootfs-image"]
+                or trial["InState"] != "Before_ArtifactCommit_Enter"
+                or trial["Failed"] is not False or trial["RolledBack"] is not False):
+            raise ValueError("Not a pending rootfs trial")
+        target = trial["ArtifactName"]
+        match = re.fullmatch(r"cosmopod-os-(.+)-" + board, target)
+        if not match or version_tuple(match[1], installed=True) <= version_tuple(current, installed=True):
+            raise ValueError("Unexpected trial identity")
+        if record is not None and record.get("version") != match[1]:
+            raise ValueError("Trial and wrapper versions disagree")
+        if ORIGINAL.read_text() != f"orig_part_num={slot}\norig_part_num_hex={slot}\n":
+            raise ValueError("Not running the original slot")
+        if record is not None:
+            save_pending(dict(record, state="recovering", original=identity, slot=slot))
+        run(MENDER, "rollback")
+        store = read_store()
+        if (b"standalone-state" in store or store.get(b"artifact-name") != identity.encode()
+                or boot_slot() != slot):
+            raise ValueError("Fallback cleanup could not be verified")
+    elif not record or (record["state"], record.get("original"), record.get("slot")) != (
+            "recovering", identity, slot):
+        raise ValueError("Missing rollback evidence; inspect transaction")
+    if record is not None:
+        journal.unlink()
+    os.sync()
+    print(f"Reconciled automatic fallback to {identity} on slot {slot}")
+
+
 def finish_update(action, board):
     pending = json.loads((STATE / "update.json").read_text())
     if pending.get("board") != board:
@@ -185,7 +266,7 @@ def finish_update(action, board):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("check", "install", "status", "commit", "rollback"))
+    parser.add_argument("action", choices=("check", "install", "status", "commit", "rollback", "reconcile"))
     parser.add_argument("--version", help="explicit stable version; otherwise use the latest public release")
     args = parser.parse_args(argv)
     if args.version and args.action not in ("check", "install"):
@@ -207,7 +288,7 @@ def main(argv=None):
             print(path.read_text() if path.exists() else "No wrapper-managed update pending.")
             return 0
         if os.geteuid() != 0:
-            raise ValueError("Run install/commit/rollback with sudo")
+            raise ValueError("Run install/commit/rollback/reconcile with sudo")
         if not os.path.ismount("/data") or not STATE.is_dir():
             raise ValueError("Persistent /data must be mounted and initialized")
         if STATE.stat().st_uid != 0 or STATE.stat().st_mode & 0o077:
@@ -218,6 +299,8 @@ def main(argv=None):
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             if args.action == "install":
                 install_release(release_version(args.version), board)
+            elif args.action == "reconcile":
+                reconcile(board)
             else:
                 finish_update(args.action, board)
         return 0
