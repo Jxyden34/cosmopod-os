@@ -8,14 +8,25 @@ tools, and receive signed A/B updates on Raspberry Pi without a Mender server.
 Pi generations and x86 VMs use separate boot targets; one kernel/boot image is
 not treated as universal hardware media.
 
-Development builds advance through `0.x.0` iterations. `1.0.0` is reserved
-for the first release that passes the complete Pi, VM, Wayland, SSH, OTA,
-standalone recovery, security, and publishing qualification described in
-[`docs/VERSIONING.md`](docs/VERSIONING.md).
+## Where we are — 29 December 2026
+
+**Development source: 1.0.0-rc.3. Last complete image set: 1.0.0-rc.2.
+No stable release yet.** RC3 is the next build target, not a tested image.
+
+| Target | Verified so far | Still to verify or fix |
+|---|---|---|
+| Raspberry Pi 4 | Headless Wi-Fi and SSH, Wayland, signed local RC2 trial, explicit rollback and U-Boot fallback to RC1. The recovery patch cleared Mender's stale transaction on hardware. | Permanent commit, graphics memory reservation, power-loss and repeat-cycle testing |
+| Raspberry Pi 5 | RC2 factory image and update built; filesystem and isolated updater checks passed | Physical board tests, including boot and recovery |
+| x86-64 VM | RC2 ISO and QCOW2 booted; SSH and persistence checked | Release security checks and final media qualification |
+
+RC2 failed the release security checks on all three targets. The Pi tests used
+a temporary signing key, not production release keys. No public update channel
+is live. See [update and recovery behavior](docs/UPDATE-SYSTEM.md) and the
+[1.0.0 acceptance criteria](docs/VERSIONING.md).
 
 ## What it produces
 
-- `Cosmopod-OS-<version>-pi4.img.xz` or `...-pi5.img.xz`: factory image for an
+- `Cosmopod-OS-<version>-pi4.img.xz` or `...-pi5.img.xz`: factory image for a
   microSD card. The current Pi boot scripts and partition mounts target MMC.
 - `Cosmopod-OS-<version>-<board>-unsigned.mender`: unsigned full-OS update
   emitted by the build. The offline signing helper creates the publishable
