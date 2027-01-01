@@ -276,6 +276,33 @@ For production, move signing to an offline machine or supported KMS/HSM. Never
 copy the private key into CI, Mender Server, a Pi, or a GitHub secret unless a
 formal risk decision explicitly allows online signing.
 
+## VM release index
+
+On Blackwall, after building the release channel at the clean release commit:
+
+```bash
+version=$(cat VERSION)
+bash scripts/smoke-vm.sh --version "$version" --channel release
+bash scripts/validate-artifacts.sh vm "$version" --channel release
+sha256sum "out/$version/vm-release/SHA256SUMS"
+```
+
+Stop on any failure. Review the boot results, media digests and security
+evidence, and approve that index digest through an independent trusted
+channel. Copy only `SHA256SUMS` and `BUILD-MANIFEST.txt` to the same
+`out/VERSION/vm-release/` path on a clean offline checkout of that commit.
+The offline step authenticates the approved index and its manifest; it does
+not execute media or rerun the builder's checks.
+
+```bash
+bash scripts/sign-vm-index.sh --approve-build-index-sha256 APPROVED_INDEX_SHA256
+```
+
+Return only `SHA256SUMS.sig` to Blackwall's VM release directory. Re-run
+the validator there. The publisher requires signatures for all three boards
+and keeps the validated `smoke/` directory local. See [VM download
+verification](VM.md#verify-a-published-download).
+
 ## Dependency updates
 
 All layer revisions in `kas/common.yml` are full commit SHAs. Update them as a

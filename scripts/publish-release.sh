@@ -32,7 +32,7 @@ if gh release view "v$version" --repo Jxyden34/cosmopod-os >/dev/null 2>&1; then
     echo 'Release already exists; refusing to overwrite assets' >&2
     exit 1
 fi
-stage=$(mktemp -d)
+stage=$(mktemp -d "${COSMOPOD_BUILD_ROOT:-"${TMPDIR:-/tmp}"}/cosmopod-draft.XXXXXXXX")
 trap 'rm -rf -- "$stage"' EXIT
 for board in vm pi4 pi5; do
     directory="out/$version/$board-release"

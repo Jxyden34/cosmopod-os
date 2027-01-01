@@ -14,7 +14,8 @@ cd "$root"
 source scripts/release-common.sh
 version=$(<VERSION)
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-(rc|beta)\.[1-9][0-9]*)?$ ]]
-[[ -z "$(git status --porcelain)" ]]
+status=$(git status --porcelain)
+[[ -z "$status" ]] || { echo "Sign only from a clean checkout" >&2; exit 1; }
 dir="$root/out/$version/vm-release"
 [[ "$(realpath -e -- "$dir")" == "$dir" ]]
 public="$root/meta-cosmopod/recipes-mender/mender/files/artifact-verify-key.pem"

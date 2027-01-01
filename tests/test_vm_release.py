@@ -42,7 +42,7 @@ class VMReleaseTests(unittest.TestCase):
         self.public = self.repo / "meta-cosmopod/recipes-mender/mender/files/artifact-verify-key.pem"
         self.public.parent.mkdir(parents=True)
         self.env = dict(os.environ, COSMOPOD_KEY_DIR=str(self.base), TMPDIR=str(self.base),
-                        PATH=str(self.base) + os.pathsep + os.environ["PATH"])
+                        COSMOPOD_BUILD_ROOT=str(self.base))
         self.call("openssl", "genpkey", "-algorithm", "EC", "-pkeyopt", "ec_paramgen_curve:P-256",
                   "-out", self.key)
         self.key.chmod(0o600)

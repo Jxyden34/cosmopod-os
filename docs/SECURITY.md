@@ -74,9 +74,11 @@ The initial builder manifest and checksum index do not authenticate builder
 identity or prove reproducibility. Offline signing requires independently
 approved builder-index and unsigned-artifact hashes. The signer then
 authenticates the final Pi `SHA256SUMS` as `SHA256SUMS.sig`, binding every Pi
-release sidecar covered by that index. Factory and VM media remain outside this
-Pi signing envelope and require signed provenance or an authenticated,
-append-only release ledger before production publication.
+release sidecar covered by that index, including the factory image. The
+[VM signer](BUILD.md#vm-release-index) signs a separately approved VM index.
+All three signatures are required before draft publication. They authenticate
+media hashes, not the build host, hardware qualification, or the firmware boot
+chain. VM boot logs and screenshots stay with the operator.
 
 ## Backend
 

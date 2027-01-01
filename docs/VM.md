@@ -25,6 +25,32 @@ The tested QCOW2 UEFI path used EDK2 code and variable images as pflash drives;
 passing the code image through QEMU's simple `-bios` option did not boot this
 disk.
 
+## Verify a published download
+
+For a signed VM release, obtain `SHA256SUMS-vm` and `SHA256SUMS-vm.sig`
+alongside the media. Use a separately trusted copy of the release public key.
+For example, from the download directory on Linux, with the exact published
+version in `version` and trusted key path in `public_key`:
+
+```bash
+set -euo pipefail
+openssl dgst -sha256 -verify "$public_key" -signature SHA256SUMS-vm.sig SHA256SUMS-vm
+stem="Cosmopod-OS-$version-vm-x86_64"
+verify_file() {
+    grep -Fxq "$(sha256sum "./$1")" SHA256SUMS-vm
+}
+# Live ISO
+verify_file "$stem.iso.xz"
+xz -dk -- "$stem.iso.xz"
+verify_file "$stem.iso"
+# Or, for the persistent disk, the signed digest covers the raw QCOW2.
+xz -dk -- "$stem.qcow2.xz"
+verify_file "$stem.qcow2"
+```
+
+Run only the media section you downloaded. Do not boot a file if verification
+fails. Development images do not have release signatures.
+
 ## Automated smoke test
 
 After building fresh VM media, run both isolated QEMU checks from Windows:

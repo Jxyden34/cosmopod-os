@@ -166,7 +166,8 @@ bash scripts/sign-release.sh --standalone \
   --approve-build-index-sha256 APPROVED_INDEX_SHA256 \
   --approve-unsigned-sha256 APPROVED_ARTIFACT_SHA256 \
   out/VERSION/pi4-release/Cosmopod-OS-VERSION-pi4-unsigned.mender
-# Sign Pi 5 independently with its approved digests.
+# Sign Pi 5 independently, then follow the VM index procedure in BUILD.md.
+# Return the signed files to the validated release directories on Blackwall.
 bash scripts/publish-release.sh VERSION
 ```
 
@@ -175,13 +176,15 @@ checks, required health scripts, wrong-key rejection, and signed release-index
 creation. Obtain approved digests through an independent trusted channel, not
 just from an untrusted copy of the files being signed.
 
-The publisher validates all targets and signed Pi sidecars before creating a
+The publisher validates all targets, signed Pi sidecars and the
+[signed VM index](BUILD.md#vm-release-index) before creating a
 **draft** GitHub release. Existing releases are never overwritten. The owner
 must review physical qualification and approve public promotion. On publication,
 use the tag `vVERSION` and do not mark it prerelease if it is intended for stable
 discovery. The publisher aliases indexes to `SHA256SUMS-pi4` / `-pi5` and their
 `.sig` files so both boards can share one release. Signatures authenticate the
-unchanged index bytes, not their public download filenames. Build manifests and
+unchanged index bytes, not their public download filenames. The VM uses
+`SHA256SUMS-vm` and `SHA256SUMS-vm.sig`. Build manifests and
 KAS overlays are also suffixed by board to avoid duplicate asset names. Restore
 their original names when replaying a full board-specific checksum set. The
 raw VM ISO is represented by its compressed archive and QCOW2 is compressed at
