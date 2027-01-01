@@ -412,6 +412,8 @@ def check_vm_image_scoping() -> None:
         "ssh-keyscan",
         "detect_image_format",
         "check_qcow2_persistence",
+        "usb-storage,bus=xhci.0",
+        "COSMOPOD_SMOKE live.media=/media/boot-live",
         "qcow2.boot1",
         "qcow2.boot2",
         "COSMOPOD_QEMU_KEYMAP",

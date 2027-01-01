@@ -211,7 +211,7 @@ if [ "$media" = iso ]; then
     if mountpoint -q "$live" && has_mount_option "$live" ro; then
         emit "COSMOPOD_SMOKE live.media=$live"
     else
-        fail_check live.media missing-read-only-backing-mount
+        fail_check live.media missing-or-writable-backing-mount
     fi
     if has_mount_option / ro; then
         pass_check mount.root.ro
