@@ -214,8 +214,9 @@ def check_vm_image_scoping() -> None:
     if (
         "ROOTFS_POSTPROCESS_COMMAND:append:genericx86-64" not in image_recipe
         or "/media/boot-sr0" not in image_recipe
+        or "/media/boot-live" not in image_recipe
     ):
-        fail("VM image must pre-create live optical-media mount point")
+        fail("VM image must pre-create optical and USB live mount points")
     if "cosmopod-vm-remount-condition" not in vm_config:
         fail("VM image must skip root remount only when live root is read-only")
     initramfs_guard = (

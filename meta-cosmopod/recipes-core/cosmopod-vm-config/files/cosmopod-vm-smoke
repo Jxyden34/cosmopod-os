@@ -206,6 +206,13 @@ done
 data_fstype=$(findmnt -n -o FSTYPE --target /data 2>/dev/null || true)
 emit "COSMOPOD_SMOKE mount.data.fstype=$data_fstype"
 if [ "$media" = iso ]; then
+    live=/media/boot-sr0
+    mountpoint -q "$live" || live=/media/boot-live
+    if mountpoint -q "$live" && has_mount_option "$live" ro; then
+        emit "COSMOPOD_SMOKE live.media=$live"
+    else
+        fail_check live.media missing-read-only-backing-mount
+    fi
     if has_mount_option / ro; then
         pass_check mount.root.ro
     else

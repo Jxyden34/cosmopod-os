@@ -493,10 +493,14 @@ check_result() {
     fi
 
     if grep -Eiq \
-        'failed to mount.*(boot-sr0|nfsd)|NFSD configuration.*failed|failed to start Remount Root|/rootfs/media/boot-sr0.*(no such|failed)|mkdir:.*boot-sr0.*read-only file system' \
+        'failed to mount.*(boot-|nfsd)|NFSD configuration.*failed|failed to start Remount Root|/rootfs/media/.*(no such|failed)|mkdir:.*boot-.*read-only file system|Cannot move live media' \
         "$serial_log"
     then
         echo "$name: known live-boot regression found in serial log" >&2
+        return 1
+    fi
+    if [[ "$iso_transport" == usb ]] && ! grep -Fqx 'COSMOPOD_SMOKE live.media=/media/boot-live' "$serial_log"; then
+        echo "$name: USB backing mount was not retained" >&2
         return 1
     fi
     if ! grep -Eq '[[:alnum:]_.-]+ login:' "$serial_log"; then

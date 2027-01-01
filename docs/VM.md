@@ -84,6 +84,17 @@ PPM screen image. Raw/normalized serial, QEMU, Weston, SSH, screen, TAP, and
 checksum evidence is written below
 `out/<version>/vm-<channel>/smoke/`.
 
+On Blackwall, also exercise an RC5 or newer ISO as read-only USB mass
+storage. This is a separate emulated boot, not a physical PC qualification:
+
+```bash
+bash scripts/smoke-vm.sh --media iso --usb --channel development --version "$(cat VERSION)"
+```
+
+The guest must retain the USB backing mount at `/media/boot-live`. Results
+go to `out/<version>/vm-<channel>-usb-smoke/` and do not replace the
+optical boot or persistent disk checks.
+
 The original 0.1.0 artifacts predate this reporter. A timeout against older
 media is not a pass.
 

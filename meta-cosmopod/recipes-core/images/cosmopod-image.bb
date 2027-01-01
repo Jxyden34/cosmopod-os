@@ -32,12 +32,11 @@ do_image_bootimg[depends] += "cosmopod-config:do_deploy"
 # Raspberry Pi U-Boot needs the Mender-aware boot script in IMAGE_BOOT_FILES.
 do_image_bootimg[depends] += "${@bb.utils.contains('RPI_USE_U_BOOT', '1', 'u-boot-default-script:do_deploy', '', d)}"
 
-# Yocto's live init copies the optical-media mount below /media after
-# switching to the read-only rootfs. Package QA deliberately reserves
-# /media, so create this mount point during x86 VM image assembly.
+# The live root is read-only. Keep the optical path and a stable fallback
+# for USB media whose kernel device name depends on the host's other disks.
 ROOTFS_POSTPROCESS_COMMAND:append:genericx86-64 = " cosmopod_vm_live_mountpoints;"
 cosmopod_vm_live_mountpoints() {
-    install -d -m 0755 ${IMAGE_ROOTFS}/media/boot-sr0
+    install -d -m 0755 ${IMAGE_ROOTFS}/media/boot-sr0 ${IMAGE_ROOTFS}/media/boot-live
 }
 
 # The database updater can invalidate do_sbom_cve_check without invalidating

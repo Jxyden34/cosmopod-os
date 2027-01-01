@@ -1,0 +1,23 @@
+Subject: [PATCH] initramfs: reuse a pre-created live mount on read-only media
+
+The USB drive name depends on the storage attached at boot. Only redirect
+the live root's backing device, and only on images providing the fallback.
+Keep the normal optical path and other mounts unchanged.
+
+Upstream-Status: Inappropriate [Cosmopod live image layout]
+
+--- a/finish
++++ b/finish
+@@ -31,6 +31,12 @@ finish_run() {
+ 			# Parse any OCT or HEX encoded chars such as spaces
+ 			# in the mount points to actual ASCII chars
+ 			dir=`printf $dir`
++			if [ "${dir##*/}" = "$ROOT_DISK" ] && [ ! -d "${ROOTFS_DIR}/media/${dir##*/}" ] &&
++			   [ -d "${ROOTFS_DIR}/media/boot-live" ]; then
++				mount -n --move "$dir" "${ROOTFS_DIR}/media/boot-live" ||
++					fatal "Cannot move live media to /media/boot-live"
++				continue
++			fi
+ 			mkdir -p "${ROOTFS_DIR}/media/${dir##*/}"
+ 			mount -n --move "$dir" "${ROOTFS_DIR}/media/${dir##*/}"
+ 		done
