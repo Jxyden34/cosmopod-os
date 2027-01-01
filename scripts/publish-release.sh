@@ -20,10 +20,13 @@ command -v gh >/dev/null
 # Reuse the full signature, provenance, CVE and integrity validators.
 for board in vm pi4 pi5; do
     bash scripts/validate-artifacts.sh "$board" "$version" --channel release
+    test -s "out/$version/$board-release/SHA256SUMS.sig" || {
+        echo "Missing signed $board release index" >&2
+        exit 1
+    }
 done
 for board in pi4 pi5; do
     test -s "out/$version/$board-release/Cosmopod-OS-$version-$board.mender"
-    test -s "out/$version/$board-release/SHA256SUMS.sig"
 done
 if gh release view "v$version" --repo Jxyden34/cosmopod-os >/dev/null 2>&1; then
     echo 'Release already exists; refusing to overwrite assets' >&2
@@ -34,6 +37,11 @@ trap 'rm -rf -- "$stage"' EXIT
 for board in vm pi4 pi5; do
     directory="out/$version/$board-release"
     for file in "$directory"/*; do
+        # Mandatory local boot evidence has already been validated. Do not
+        # upload console logs, host paths or screenshots as public assets.
+        if [[ "$board" == vm && "${file##*/}" == smoke && -d "$file" && ! -L "$file" ]]; then
+            continue
+        fi
         [[ -f "$file" && ! -L "$file" ]] || exit 1
         name=${file##*/}
         case "$name" in
@@ -43,7 +51,9 @@ for board in vm pi4 pi5; do
             BUILD-KAS-OVERLAY.yml) name="BUILD-KAS-OVERLAY-$board.yml" ;;
             *.iso) continue ;;
             *.qcow2)
-                xz -T0 -6 --stdout -- "$file" > "$stage/$name.xz"
+                test ! -e "$stage/$name.xz"
+                xz -T2 -6 --stdout -- "$file" > "$stage/$name.xz"
+                xz -dc -- "$stage/$name.xz" | cmp - "$file"
                 continue
                 ;;
         esac

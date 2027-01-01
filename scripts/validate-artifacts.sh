@@ -94,50 +94,6 @@ validate_checksum_index() {
     sha256sum --check --strict SHA256SUMS
 }
 
-validate_vm_smoke_evidence() {
-    local smoke_dir actual_entries expected_entries entry hash path commit
-    smoke_dir="$out_dir/smoke"
-    [[ -d "$smoke_dir" && ! -L "$smoke_dir" ]] || {
-        echo "VM smoke-test evidence is missing" >&2
-        exit 1
-    }
-    expected_entries=$(printf '%s\n' \
-        SHA256SUMS manifest.txt results.tap \
-        iso.qemu.log iso.screen.ppm iso.serial.log iso.serial.raw.log iso.ssh-hostkeys iso.weston.log \
-        qcow2.boot1.qemu.log qcow2.boot1.screen.ppm qcow2.boot1.serial.log qcow2.boot1.serial.raw.log qcow2.boot1.ssh-hostkeys qcow2.boot1.weston.log \
-        qcow2.boot2.qemu.log qcow2.boot2.screen.ppm qcow2.boot2.serial.log qcow2.boot2.serial.raw.log qcow2.boot2.ssh-hostkeys qcow2.boot2.weston.log | sort)
-    actual_entries=$(find "$smoke_dir" -mindepth 1 -maxdepth 1 -printf '%f\n' | sort)
-    [[ "$actual_entries" == "$expected_entries" ]] || {
-        echo "VM smoke evidence file set is not approved" >&2
-        exit 1
-    }
-    while IFS= read -r entry; do
-        [[ -f "$smoke_dir/$entry" && ! -L "$smoke_dir/$entry" ]] || {
-            echo "VM smoke evidence entry is not a regular file: $entry" >&2
-            exit 1
-        }
-    done <<< "$expected_entries"
-    [[ -s "$smoke_dir/SHA256SUMS" ]] || {
-        echo "VM smoke evidence checksum index is missing" >&2
-        exit 1
-    }
-    while read -r hash path; do
-        [[ "$hash" =~ ^[0-9a-f]{64}$ && "$path" == "$smoke_dir/"* ]] || {
-            echo "VM smoke evidence checksum index contains an unsafe record" >&2
-            exit 1
-        }
-    done < "$smoke_dir/SHA256SUMS"
-    sha256sum --check --strict "$smoke_dir/SHA256SUMS"
-    grep -Fqx 'TAP version 13' "$smoke_dir/results.tap"
-    grep -Fqx '1..2' "$smoke_dir/results.tap"
-    grep -Fqx 'ok 1 - iso' "$smoke_dir/results.tap"
-    grep -Fqx 'ok 2 - qcow2' "$smoke_dir/results.tap"
-    commit=$(manifest_value source_commit)
-    grep -Fqx "source_commit=$commit" "$smoke_dir/manifest.txt"
-    grep -Fqx 'source_dirty=false' "$smoke_dir/manifest.txt"
-    grep -Fqx 'media=all' "$smoke_dir/manifest.txt"
-}
-
 validate_archive_paths() {
     local list_file=$1 label=$2 entry
     [[ -s "$list_file" ]] || {
@@ -182,6 +138,9 @@ validate_manifest() {
     grep -Fqx 'source_dirty=false' BUILD-MANIFEST.txt
     grep -Fqx 'environment_sanitized=true' BUILD-MANIFEST.txt
     grep -Fqx 'task_network_isolation=true' BUILD-MANIFEST.txt
+    if [[ "$channel" == release ]]; then
+        validate_release_qualification BUILD-MANIFEST.txt
+    fi
 
     case "$board" in
         pi4) expected_machine=raspberrypi4-64; expected_device=cosmopod-rpi4-64; expected_kas=kas/raspberrypi4.yml ;;
@@ -307,6 +266,7 @@ validate_security_evidence() {
     parallel_make_jobs=$(manifest_value parallel_make_jobs)
     mender_server_url=$(manifest_value mender_server_url)
     device_type=$(manifest_value device_type)
+    signed_index_signature=SHA256SUMS.sig
     signed_count=0
 
     if [[ "$board" == vm ]]; then
@@ -317,11 +277,15 @@ validate_security_evidence() {
             "$spdx_bundle" "$license_archive" "$cve_report" "$cve_gate" \
             "$cve_database_evidence" \
             "$kas_overlay" BUILD-MANIFEST.txt SHA256SUMS smoke | sort)
+        if [[ -e "$signed_index_signature" || -L "$signed_index_signature" ]]; then
+            [[ "$channel" == release ]] || { echo "Unexpected signature on development media" >&2; exit 1; }
+            signed_count=1
+            expected_entries=$(printf '%s\n' "$expected_entries" "$signed_index_signature" | sort)
+        fi
     else
         signed_artifact="Cosmopod-OS-$version-$board.mender"
         signed_record="$signed_artifact.signing-record.txt"
         signed_checksum="$signed_artifact.sha256"
-        signed_index_signature=SHA256SUMS.sig
         signed_count=0
         for evidence_name in "$signed_artifact" "$signed_record" "$signed_checksum" \
             "$signed_index_signature"; do
@@ -358,8 +322,10 @@ validate_security_evidence() {
     done <<< "$expected_entries"
     checksum_entries=$(printf '%s\n' "$expected_entries" | grep -Fvx smoke)
     validate_checksum_index "$checksum_entries"
-    [[ "$board" != vm ]] || validate_vm_smoke_evidence
-    if [[ "$board" != vm && "$signed_count" -eq 4 ]]; then
+    if [[ "$board" == vm ]]; then
+        validate_vm_smoke_evidence "$out_dir" "$version" "$channel" "$(manifest_value source_commit)"
+    fi
+    if (( signed_count > 0 )); then
         openssl dgst -sha256 \
             -verify "$root/meta-cosmopod/recipes-mender/mender/files/artifact-verify-key.pem" \
             -signature "$out_dir/$signed_index_signature" \

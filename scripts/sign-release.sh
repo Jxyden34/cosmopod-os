@@ -329,6 +329,7 @@ manifest_value() {
     exit 1
 }
 
+validate_release_qualification "$manifest"
 manifest_version=$(manifest_value version)
 manifest_board=$(manifest_value board)
 artifact_name=$(manifest_value artifact_name)

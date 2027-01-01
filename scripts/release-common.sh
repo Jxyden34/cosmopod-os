@@ -1,6 +1,77 @@
 #!/usr/bin/env bash
 
 # Shared release-input validation. Callers choose their own error messages.
+validate_release_qualification() {
+    local manifest=$1 field
+    for field in output_channel=release release_qualified=true cve_gate_decision=PASS cve_gate_denied=0; do
+        [[ $(grep -c "^${field%%=*}=" "$manifest") == 1 ]] &&
+            grep -Fxq "$field" "$manifest" || {
+                echo "Build is not release-qualified: expected $field" >&2
+                return 1
+            }
+    done
+}
+
+validate_vm_smoke_evidence() (
+    set -euo pipefail
+    local out_dir=$1 version=$2 channel=$3 commit=$4
+    cd "$out_dir"
+    local smoke_dir actual_entries expected_entries entry hash path indexed media_name
+    smoke_dir="$out_dir/smoke"
+    [[ -d "$smoke_dir" && ! -L "$smoke_dir" ]] || {
+        echo "VM smoke-test evidence is missing" >&2
+        exit 1
+    }
+    expected_entries=$(printf '%s\n' \
+        SHA256SUMS manifest.txt results.tap \
+        iso.qemu.log iso.screen.ppm iso.serial.log iso.serial.raw.log iso.ssh-hostkeys iso.weston.log \
+        qcow2.boot1.qemu.log qcow2.boot1.screen.ppm qcow2.boot1.serial.log qcow2.boot1.serial.raw.log qcow2.boot1.ssh-hostkeys qcow2.boot1.weston.log \
+        qcow2.boot2.qemu.log qcow2.boot2.screen.ppm qcow2.boot2.serial.log qcow2.boot2.serial.raw.log qcow2.boot2.ssh-hostkeys qcow2.boot2.weston.log | sort)
+    actual_entries=$(find "$smoke_dir" -mindepth 1 -maxdepth 1 -printf '%f\n' | sort)
+    [[ "$actual_entries" == "$expected_entries" ]] || {
+        echo "VM smoke evidence file set is not approved" >&2
+        exit 1
+    }
+    while IFS= read -r entry; do
+        [[ -f "$smoke_dir/$entry" && ! -L "$smoke_dir/$entry" ]] || {
+            echo "VM smoke evidence entry is not a regular file: $entry" >&2
+            exit 1
+        }
+    done <<< "$expected_entries"
+    [[ -s "$smoke_dir/SHA256SUMS" ]] || {
+        echo "VM smoke evidence checksum index is missing" >&2
+        exit 1
+    }
+    indexed=()
+    while read -r hash path || [[ -n "$hash$path" ]]; do
+        [[ "$hash" =~ ^[0-9a-f]{64}$ && "$path" == "$smoke_dir/${path##*/}" ]] || {
+            echo "VM smoke evidence checksum index contains an unsafe record" >&2
+            exit 1
+        }
+        indexed+=("${path##*/}")
+    done < "$smoke_dir/SHA256SUMS"
+    [[ "$(printf '%s\n' "${indexed[@]}" | sort)" == "$(grep -Fvx SHA256SUMS <<< "$expected_entries")" ]] || {
+        echo "VM evidence checksums must cover every evidence file exactly once" >&2
+        exit 1
+    }
+    sha256sum --check --strict "$smoke_dir/SHA256SUMS"
+    grep -Fqx 'TAP version 13' "$smoke_dir/results.tap"
+    grep -Fqx '1..2' "$smoke_dir/results.tap"
+    grep -Fqx 'ok 1 - iso' "$smoke_dir/results.tap"
+    grep -Fqx 'ok 2 - qcow2' "$smoke_dir/results.tap"
+    grep -Fqx "source_commit=$commit" "$smoke_dir/manifest.txt"
+    grep -Fqx 'source_dirty=false' "$smoke_dir/manifest.txt"
+    grep -Fqx 'media=all' "$smoke_dir/manifest.txt"
+    grep -Fqx "channel=$channel" "$smoke_dir/manifest.txt"
+    for media_name in "Cosmopod-OS-$version-vm-x86_64."{iso,qcow2}; do
+        hash=$(awk -v name="./$media_name" '$2 == name { print $1 }' SHA256SUMS)
+        grep -Fqx "$hash  $out_dir/$media_name" "$smoke_dir/manifest.txt" || {
+            echo "VM smoke results do not match $media_name" >&2
+            exit 1
+        }
+    done
+)
+
 validate_https_origin() {
     local origin=${1-} authority host port label
     local -a labels
