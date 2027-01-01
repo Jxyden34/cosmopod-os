@@ -33,6 +33,9 @@ def check_pins() -> None:
     if ('SRC_URI[sha256sum] = "16f91007ae0b9730bafaa2d5f2ecf085e03e815d2c4283c325b4bfbb20d12460"' not in openssh
             or 'S = "${UNPACKDIR}/openssh-10.7p1"' not in openssh.splitlines()):
         fail("OpenSSH 10.7p2 checksum and unpacked directory must remain paired")
+    if ('PACKAGECONFIG[ldns] = "--with-experimental-ldns,--without-experimental-ldns,ldns"' not in openssh.splitlines()
+            or 'PACKAGECONFIG:remove = "ldns"' not in openssh.splitlines()):
+        fail("OpenSSH 10.7 must override the old LDNS options and disable experimental LDNS")
     openssl = (ROOT / "meta-cosmopod/recipes-connectivity/openssl/openssl_3.5.9.bbappend").read_text(encoding="utf-8")
     if ('PV = "3.5.10"' not in openssl or
             'SRC_URI[sha256sum] = "809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03"' not in openssl):
