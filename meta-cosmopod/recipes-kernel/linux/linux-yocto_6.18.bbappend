@@ -17,6 +17,18 @@ SRC_URI[stable70.sha256sum] = "4e651b8875c0a63f60965c84bf584540dabccbe3a58723ddd
 SRC_URI[stable71.sha256sum] = "e8a7e4230333549fee1a9b1ff4c91cbb7d70f7199d8ac3d28b97ea48586ff109"
 LINUX_VERSION:genericx86-64 = "6.18.71"
 
+# kernel.org publishes raw diffs without mail headers. Record provenance in
+# the unpacked copies for OE patch QA; leave the hashed downloads untouched.
+python do_unpack:append:genericx86-64() {
+    from pathlib import Path
+    for start in range(67, 71):
+        span = "6.18.%d-%d" % (start, start + 1)
+        path = Path(d.getVar("UNPACKDIR")) / ("linux-%s.patch" % span)
+        header = ("Subject: Linux stable %s\n\n"
+                  "Upstream-Status: Backport [https://cdn.kernel.org/pub/linux/kernel/v6.x/incr/patch-%s.xz]\n\n")
+        path.write_bytes((header % (span, span)).encode("ascii") + path.read_bytes())
+}
+
 # The Makefile only reaches 6.18.71 after the final patch. Order the
 # version check after it instead of racing it against do_patch.
 addtask kernel_version_sanity_check after do_patch
