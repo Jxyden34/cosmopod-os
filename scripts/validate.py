@@ -222,8 +222,10 @@ def check_vm_image_scoping() -> None:
         ROOT
         / "meta-cosmopod/recipes-core/images/core-image-minimal-initramfs.bbappend"
     ).read_text(encoding="utf-8")
-    for tool in ("cat", "grep", "mkdir", "mount", "sed", "sh", "touch"):
-        if tool not in initramfs_guard:
+    if 'PACKAGE_INSTALL:append = " gawk"' not in initramfs_guard:
+        fail("live initramfs must install GNU awk")
+    for tool in ("awk", "cat", "grep", "mkdir", "mount", "sed", "sh", "touch"):
+        if not re.search(rf"for tool in [^;]*\b{tool}\b", initramfs_guard):
             fail(f"live initramfs executable guard is missing: {tool}")
     if "ROOTFS_POSTPROCESS_COMMAND:append" not in initramfs_guard:
         fail("live initramfs executable guard must run after rootfs assembly")

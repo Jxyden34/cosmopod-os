@@ -36,13 +36,24 @@ SRC_URI:append = " \
     file://CVE-2026-88834.patch \
     "
 
-# BusyBox 1.38 enables vmstat by default. Cosmopod ships the procps vmstat
-# implementation, so keep the applet disabled and avoid an alternatives
-# collision during rootfs construction.
+# GNU awk is installed in both the system and live initramfs. Removing
+# the alternative alone would still leave "busybox awk" callable.
+CVE_STATUS[CVE-2026-38753] = "not-applicable-config: BusyBox awk is compiled out; images use GNU awk"
+CVE_STATUS[CVE-2026-157324] = "not-applicable-config: BusyBox httpd and CGI are compiled out"
+
+# Avoid collisions with procps and util-linux, too.
 do_configure:append () {
+    sed -i -E 's/^CONFIG_(AWK|HTTPD|FEATURE_HTTPD_CGI)=y/# CONFIG_\1 is not set/' ${S}/.config
     sed -i -e 's/^CONFIG_VMSTAT=y/# CONFIG_VMSTAT is not set/' ${S}/.config
     sed -i -e 's/^CONFIG_LSBLK=y/# CONFIG_LSBLK is not set/' ${S}/.config
     yes '' | oe_runmake oldconfig
     cp ${S}/.config ${S}/.config.orig
     cp ${S}/include/autoconf.h ${S}/include/autoconf.h.orig
+}
+
+do_compile:prepend () {
+    for applet in AWK HTTPD FEATURE_HTTPD_CGI; do
+        grep -Fxq "# CONFIG_${applet} is not set" ${S}/.config ||
+            bbfatal "BusyBox $applet must remain disabled; review CVE_STATUS before enabling"
+    done
 }
