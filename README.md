@@ -8,16 +8,19 @@ tools, and receive signed A/B updates on Raspberry Pi without a Mender server.
 Pi generations and x86 VMs use separate boot targets; one kernel/boot image is
 not treated as universal hardware media.
 
-## Where we are — 29 December 2026
+## Where we are — 1 January 2027
 
-**Development source: 1.0.0-rc.4. Last complete image set: 1.0.0-rc.2.
-No stable release yet.** RC3 is in build validation. RC4 source adds
+**Development source: 1.0.0-rc.5. Last complete image set: 1.0.0-rc.2.
+No stable release yet.** RC3 stopped at OpenSSH configuration. RC4 corrects
+that option and adds
 [opt-in RC and beta updates](docs/UPDATE-SYSTEM.md#choosing-an-update-channel);
-the default stays stable.
+the default stays stable. RC5 source updates the Pi kernel to 6.18.71 and
+includes OpenEmbedded fixes for Expat, Python, SQLite and sudo. The image
+security reports, not the number of patches, determine release readiness.
 
 | Target | Verified so far | Still to verify or fix |
 |---|---|---|
-| Raspberry Pi 4 | [Signed RC2 update, rollback, automatic cleanup and permanent commit](docs/UPDATE-SYSTEM.md#pi-4-hardware-checkpoint). RC2 survived a normal reboot with Wi-Fi, SSH, home data and Wayland intact. | Verify the RC3 factory graphics setting on hardware; power-loss and repeat-cycle testing |
+| Raspberry Pi 4 | [Signed RC2 update, rollback, automatic cleanup and permanent commit](docs/UPDATE-SYSTEM.md#pi-4-hardware-checkpoint). RC2 survived a normal reboot with Wi-Fi, SSH, home data and Wayland intact. | Verify the 256 MiB graphics reservation with fresh factory media; power-loss and repeat-cycle testing |
 | Raspberry Pi 5 | RC2 factory image and update built; filesystem and isolated updater checks passed | Physical board tests, including boot and recovery |
 | x86-64 VM | RC2 ISO and QCOW2 booted; SSH and persistence checked | Release security checks and final media qualification |
 

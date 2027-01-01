@@ -11,7 +11,7 @@ Cosmopod OS uses semantic versions.
 - Development artifacts are not promoted by renaming files. The version is
   embedded into `/etc/os-release`, the Mender artifact identity, manifests,
   checksums, and artifact filenames during the build.
-- `1.0.0-rc.4` is candidate source, not stable. Build from the matching
+- `1.0.0-rc.5` is candidate source, not stable. Build from the matching
   checkout, never by renaming an older image. Both `-beta.N` and `-rc.N`
   drafts are marked prereleases, never latest. N is a positive integer with
   no leading zero. [Pi update channels](UPDATE-SYSTEM.md#choosing-an-update-channel)

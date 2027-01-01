@@ -307,9 +307,9 @@ def check_vm_image_scoping() -> None:
         ROOT / "meta-cosmopod/recipes-kernel/linux/linux-raspberrypi_6.18.bbappend"
     ).read_text(encoding="utf-8")
     for kernel_update in (
-        'SRCREV_machine = "ba32401d1a428be5a16e4900d03ec8334f8e5a42"',
+        'SRCREV_machine = "664804e82bca22c2e318d8b626e5d2b235e73466"',
         'SRCREV_meta = "5978c5f530b91cfb62213506ee6f157897432ba3"',
-        'LINUX_VERSION = "6.18.70"',
+        'LINUX_VERSION = "6.18.71"',
         'require recipes-kernel/linux/cve-exclusion.inc',
     ):
         if kernel_update not in pi_kernel_security:
