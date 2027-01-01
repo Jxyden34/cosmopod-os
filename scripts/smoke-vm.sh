@@ -3,18 +3,20 @@ set -Eeuo pipefail
 
 version=
 media=all
+iso_transport=cdrom
 channel=auto
 timeout_seconds=240
 
 usage() {
     cat <<'EOF'
 Usage: scripts/smoke-vm.sh [--version VERSION] [--channel auto|development|release]
-                           [--media all|iso|qcow2]
+                           [--media all|iso|qcow2] [--usb]
                            [--timeout SECONDS]
 
 Boot rebuilt Cosmopod VM media in isolated QEMU/TCG instances. A fixed guest
 reporter checks mounts, SSH policy, systemd, DRM, and Weston, prints evidence to
 the serial log, then powers the VM off. It accepts no guest commands.
+Use --media iso --usb for a separate read-only USB mass-storage boot test.
 
 Optional overrides:
   COSMOPOD_QEMU       qemu-system-x86_64 path
@@ -31,6 +33,7 @@ while (($#)); do
         --version) version=${2:?missing version}; shift ;;
         --channel) channel=${2:?missing channel}; shift ;;
         --media) media=${2:?missing media}; shift ;;
+        --usb) iso_transport=usb ;;
         --timeout) timeout_seconds=${2:?missing timeout}; shift ;;
         -h|--help) usage; exit 0 ;;
         *) echo "Unknown argument: $1" >&2; usage >&2; exit 2 ;;
@@ -42,6 +45,10 @@ done
     echo "Media must be all, iso, or qcow2" >&2
     exit 2
 }
+if [[ "$iso_transport" == usb && "$media" != iso ]]; then
+    echo "--usb requires --media iso" >&2
+    exit 2
+fi
 [[ "$channel" =~ ^(auto|development|release)$ ]] || {
     echo "Channel must be auto, development, or release" >&2
     exit 2
@@ -83,6 +90,9 @@ artifact_dir="$root/out/$version/vm-$channel"
 iso="$artifact_dir/Cosmopod-OS-$version-vm-x86_64.iso"
 qcow="$artifact_dir/Cosmopod-OS-$version-vm-x86_64.qcow2"
 smoke_dir="$artifact_dir/smoke"
+if [[ "$iso_transport" == usb ]]; then
+    smoke_dir="$root/out/$version/vm-$channel-usb-smoke"
+fi
 cache_root=${COSMOPOD_BUILD_ROOT:-"$HOME/.cache/cosmopod-os"}
 
 if [[ "$media" == all || "$media" == iso ]]; then
@@ -514,6 +524,14 @@ check_result() {
 }
 
 run_iso() {
+    local -a boot_args=(-boot d -cdrom "$iso")
+    if [[ "$iso_transport" == usb ]]; then
+        boot_args=(
+            -device qemu-xhci,id=xhci
+            -drive "if=none,id=live,format=raw,readonly=on,file=${iso//,/,,}"
+            -device usb-storage,bus=xhci.0,drive=live,removable=on,bootindex=1
+        )
+    fi
     local raw_log="$runtime_dir/iso.serial.raw"
     local evidence_log="$runtime_dir/iso.evidence.raw"
     local combined_log="$runtime_dir/iso.combined.raw"
@@ -532,7 +550,7 @@ run_iso() {
         -machine q35,accel=tcg \
         -cpu max -smp 2 -m 4096 \
         -L "$qemu_data" -k "$qemu_keymap" \
-        -no-reboot -boot d -cdrom "$iso" \
+        -no-reboot "${boot_args[@]}" \
         -smbios type=1,serial=COSMOPOD-SMOKE-ISO \
         -vga none -device virtio-vga \
         -display vnc=127.0.0.1:0,to=99 \
@@ -690,6 +708,9 @@ rm -f -- "$smoke_dir/SHA256SUMS" "$tap" "$manifest"
         printf 'source_dirty=false\n'
     fi
     printf 'media=%s\n' "$media"
+    if [[ "$media" != qcow2 ]]; then
+        printf 'iso_transport=%s\n' "$iso_transport"
+    fi
     printf 'channel=%s\n' "$channel"
     printf 'timeout_seconds=%s\n' "$timeout_seconds"
     printf 'qemu_path=%s\n' "$qemu"
