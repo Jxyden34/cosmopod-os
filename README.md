@@ -14,7 +14,7 @@ not treated as universal hardware media.
 No stable release yet.** RC3 stopped at OpenSSH configuration. RC4 corrects
 that option and adds
 [opt-in RC and beta updates](docs/UPDATE-SYSTEM.md#choosing-an-update-channel);
-the default stays stable. RC5 source updates the Pi kernel to 6.18.71 and
+the default stays stable. RC5 source updates both the Pi and VM kernels to 6.18.71 and
 includes OpenEmbedded fixes for Expat, Python, SQLite and sudo. The image
 security reports, not the number of patches, determine release readiness.
 

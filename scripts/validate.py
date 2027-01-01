@@ -302,10 +302,22 @@ def check_vm_image_scoping() -> None:
     for kernel_update in (
         'SRCREV_machine:genericx86-64 = "ff53f64fb1121a108c81bb88d47300c9cc933f48"',
         'SRCREV_meta:genericx86-64 = "b543d50d558c92a177e8c018d284711690a49d5a"',
-        'LINUX_VERSION:genericx86-64 = "6.18.67"',
+        'LINUX_VERSION:genericx86-64 = "6.18.71"',
+        'addtask kernel_version_sanity_check after do_patch',
+        '44aef6c42387cb0c9b114094f18b4fe20f3e19e4',
     ):
         if kernel_update not in kernel_security:
             fail(f"VM kernel stable source pair is incomplete: {kernel_update}")
+    deltas = re.findall(
+        r'https://cdn\.kernel\.org/pub/linux/kernel/v6\.x/incr/patch-6\.18\.(\d+)-(\d+)\.xz'
+        r';name=stable\2;downloadfilename=linux-6\.18\.\1-\2\.patch\.xz',
+        kernel_security,
+    )
+    if deltas != [(str(n), str(n + 1)) for n in range(67, 71)]:
+        fail("VM stable patches must cover 6.18.67 through 6.18.71 in order")
+    for _, end in deltas:
+        if not re.search(rf'^SRC_URI\[stable{end}\.sha256sum\] = "[0-9a-f]{{64}}"$', kernel_security, re.M):
+            fail(f"VM kernel delta to 6.18.{end} must have a pinned checksum")
     pi_kernel_security = (
         ROOT / "meta-cosmopod/recipes-kernel/linux/linux-raspberrypi_6.18.bbappend"
     ).read_text(encoding="utf-8")
