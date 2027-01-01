@@ -85,6 +85,9 @@ type; an inactive-slot design alone does not prove power-loss safety.
 ## Persistent state and interrupted operations
 
 Home, SSH host keys, network profiles, and hostname remain under `/data`.
+Starting with RC5, SSH offers only the persistent Ed25519 and RSA host keys.
+If a client pinned an older slot's ECDSA key only, verify the device's
+Ed25519 fingerprint through a trusted connection before updating known hosts.
 The updater stores a root-only intent journal at `/data/cosmopod/update.json`
 before invoking Mender and serializes mutations with an advisory lock.
 An interrupted install retains that journal and blocks another install.

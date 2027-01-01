@@ -89,7 +89,8 @@ local_conf_header:
     MENDER_SERVER_URL = ""
     MENDER_TENANT_TOKEN = ""
     SYSTEMD_AUTO_ENABLE:pn-mender = "disable"
-    PACKAGECONFIG:remove:pn-openssh = "systemd-sshd-socket-mode"
+    # Only the Cosmopod drop-in may select host keys: /etc changes on slot swap.
+    PACKAGECONFIG:remove:pn-openssh = "systemd-sshd-socket-mode hostkey-ecdsa hostkey-rsa hostkey-ed25519"
     PACKAGECONFIG:append:pn-openssh = " systemd-sshd-service-mode"
 
     # Keep NFS client tools available without exposing server/RPC daemons on

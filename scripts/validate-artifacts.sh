@@ -505,6 +505,13 @@ validate_pi_provisioning() {
         cmp - "$config/cosmopod-persist.sh" || return 1
     debugfs -R 'cat /etc/ssh/sshd_config.d/50-cosmopod-sshd.conf' "$fs" 2>/dev/null |
         cmp - "$config/50-cosmopod-sshd.conf" || return 1
+    debugfs -R 'cat /etc/ssh/sshd_config' "$fs" 2>/dev/null |
+        awk 'tolower($1) == "include" && $2 == "/etc/ssh/sshd_config.d/*.conf" { included=1 }
+             tolower($1) == "hostkey" { extra=1 }
+             END { exit (!included || extra) }' || {
+            echo "Factory sshd must use only the persistent host keys from the drop-in" >&2
+            return 1
+        }
 }
 
 validate_pi_payload() {

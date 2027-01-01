@@ -269,6 +269,10 @@ check_effective_sshd_value pubkeyauthentication yes
 check_effective_sshd_value authenticationmethods publickey
 check_effective_sshd_value allowusers cosmopod
 
+if [ "$(printf '%s\n' "$sshd_effective" | grep -c '^hostkey ')" -ne 2 ]; then
+    fail_check sshd.hostkey.count unexpected
+fi
+
 for host_key in \
     /data/cosmopod/ssh/ssh_host_ed25519_key \
     /data/cosmopod/ssh/ssh_host_rsa_key

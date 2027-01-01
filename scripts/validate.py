@@ -26,6 +26,9 @@ def check_pins() -> None:
         fail("all kas commit pins must be full 40-character SHAs")
     if re.search(r"^\s+(branch|refspec):", text, re.MULTILINE):
         fail("floating branch/refspec found in reproducible kas config")
+    removed = re.findall(r'^\s*PACKAGECONFIG:remove:pn-openssh\s*=\s*"([^"]*)"', text, re.MULTILINE)
+    if len(removed) != 1 or not {"hostkey-ecdsa", "hostkey-ed25519", "hostkey-rsa"} <= set(removed[0].split()):
+        fail("OpenSSH must not generate per-slot HostKey directives")
     openssh_dir = ROOT / "meta-cosmopod/recipes-connectivity/openssh"
     if {p.name for p in openssh_dir.glob("openssh_*.bb")} != {"openssh_10.7p2.bb"}:
         fail("ship only the pinned OpenSSH 10.7p2 recipe")
@@ -811,6 +814,11 @@ def check_product_features() -> None:
     missing_sshd = sorted(required_sshd - ssh_lines)
     if missing_sshd:
         fail(f"SSH public-key-only policy is missing: {', '.join(missing_sshd)}")
+    if {line for line in ssh_lines if line.lower().startswith("hostkey")} != {
+        "HostKey /data/cosmopod/ssh/ssh_host_ed25519_key",
+        "HostKey /data/cosmopod/ssh/ssh_host_rsa_key",
+    }:
+        fail("SSH host keys must use only the persistent Ed25519 and RSA paths")
 
     if "artifact-verify-key.pem" not in mender:
         fail("Mender public artifact verification key is not installed")
